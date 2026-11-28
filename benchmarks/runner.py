@@ -491,6 +491,7 @@ def run_benchmark(
     linking_samples: list[SchemaLinkingSample] = []
     exec_comparisons: list[ExecutionComparison | None] = []
     test_suite_cases: list[TestSuiteCase] = []
+    gold_timeout_ids: list[str] = []
     first_schema: SchemaSnapshot | None = None
 
     for ex in examples:
@@ -555,6 +556,7 @@ def run_benchmark(
             )
             gold_rows: tuple[tuple[Any, ...], ...] = ()
             gold_ms = 0.0
+            gold_timed_out = False
             if config.dialect is Dialect.SQLITE and db_file is not None:
                 g_start = time.perf_counter()
                 g_ok, gold_rows, g_err = execute_sqlite_readonly(
@@ -565,7 +567,11 @@ def run_benchmark(
                 )
                 gold_ms = (time.perf_counter() - g_start) * 1000.0
                 if not g_ok:
-                    raise RuntimeError(f"Altın SQL çalıştırılamadı ({ex.example_id}): {g_err}")
+                    if g_err == "interrupted":
+                        gold_timed_out = True
+                        gold_timeout_ids.append(ex.example_id)
+                    else:
+                        raise RuntimeError(f"Altın SQL çalıştırılamadı ({ex.example_id}): {g_err}")
             elif config.dialect is Dialect.POSTGRES:
                 g_start = time.perf_counter()
                 g_ok, gold_rows, g_err = execute_postgres_readonly(
@@ -579,7 +585,11 @@ def run_benchmark(
                 if not g_ok:
                     raise RuntimeError(f"Altın SQL çalıştırılamadı ({ex.example_id}): {g_err}")
 
-            if outcome.status is OutcomeStatus.ANSWERED and outcome.report is not None:
+            if gold_timed_out:
+                ex_match = None
+                ves_score = None
+                comp = None
+            elif outcome.status is OutcomeStatus.ANSWERED and outcome.report is not None:
                 pred_rows = outcome.report.rows
                 ex_match = results_match_sql(
                     ex.gold_sql,
@@ -735,6 +745,10 @@ def run_benchmark(
     warnings_list: list[str] = []
     if embedder_status == "hash-fallback":
         warnings_list.append("embedder: hash-fallback (DeterministicHashEmbedder)")
+    if gold_timeout_ids:
+        warnings_list.append(
+            f"gold_sql_timeout: {len(gold_timeout_ids)} örnek zaman aşımına uğradı: {gold_timeout_ids[:5]}"
+        )
 
     metrics_payload: dict[str, Any] = {
         "experiment": {

@@ -461,3 +461,27 @@ adapter = "fake"
     assert "pg.internal" not in metrics_text
     assert "SecretPassPG88" not in preds_text
     assert "pg.internal" not in preds_text
+
+
+def test_runner_records_gold_sqlite_timeout_warning_instead_of_crashing(
+    tmp_path: Path,
+    knowledge: InMemoryKnowledgeBase,
+) -> None:
+    db_path = _write_demo_db(tmp_path / "demo.sqlite")
+    ds_path = tmp_path / "ds.json"
+    ds_path.write_text(
+        json.dumps(
+            [{"question": "Kaç bayi var?", "query": "SELECT COUNT(*) FROM dealers", "db_id": "demo"}],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    cfg = _write_runner_config(tmp_path, dataset_path=ds_path, db_path=db_path, allow_dirty=True)
+    model = FakeModelAdapter(["SELECT COUNT(*) FROM dealers"], model_id="fake-tmo")
+    out_dir = tmp_path / "out_tmo"
+
+    with patch("benchmarks.runner.execute_sqlite_readonly", return_value=(False, (), "interrupted")):
+        metrics = run_config_file(cfg, model=model, knowledge=knowledge, output_dir=out_dir)
+
+    assert any("gold_sql_timeout" in w for w in metrics["warnings"])
+    assert metrics["summary"]["count"] == 1

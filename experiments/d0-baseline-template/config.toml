@@ -5,7 +5,7 @@
 name = "d0-baseline-template"
 stage = "D0"
 dataset = "turspider"
-dataset_path = "datasets/external/turspider_dev.json"
+dataset_path = "datasets/external/turspider/dev.json"
 split = "dev"
 allow_dirty = false
 seed = 42
@@ -17,7 +17,7 @@ description = "D0 ham LLM + klasik DDL şeması taban çizgisi şablonu"
 dialect = "sqlite"
 # Tekil DB için `path`, çoklu DB (TURSpider/BIRDTurk) için `db_dir` kullanın:
 # path = "tests/fixtures/demo.sqlite"
-db_dir = "datasets/external/databases"
+db_dir = "datasets/external/turspider/databases"
 
 [auth]
 user_id = "eval-runner"
