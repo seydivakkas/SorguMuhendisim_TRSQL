@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import sys
 import urllib.request
+import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -40,6 +42,43 @@ TURSPIDER_LICENSE = "cc-by-4.0"
 BIRDTURK_REPO = "metunlp/birdturk"
 BIRDTURK_REVISION = "bb1c95577395223a8f893693b164bd8384089c7a"
 BIRDTURK_LICENSE = "cc-by-nc-sa-4.0"
+
+TURSPIDER_DB_ARCHIVE_URLS: tuple[str, ...] = (
+    "https://raw.githubusercontent.com/alibugra/TURSpider/master/database/database_part1.zip",
+    "https://raw.githubusercontent.com/alibugra/TURSpider/master/database/database_part2.zip",
+)
+BIRDTURK_DEV_DB_REMOTE_PATHS: dict[str, str] = {
+    "avrupa_futbol_2": "dev/dev_databases/avrupa_futbol_2/european_football_2.sqlite",
+    "banka_karti_uzmanlasma": "dev/dev_databases/banka_karti_uzmanlasma/banka_karti_uzmanlasma.sqlite",
+    "finansal": "dev/dev_databases/finansal/finansal.sqlite",
+    "formula_1": "dev/dev_databases/formula_1/formula_1.sqlite",
+    "kaliforniya_okullari": "dev/dev_databases/kaliforniya_okullari/kaliforniya_okullari.sqlite",
+    "kart_oyunlari": "dev/dev_databases/kart_oyunlari/kart_oyunlari.sqlite",
+    "kodtabani_topluluk": "dev/dev_databases/kodtabani_topluluk/kodtabani_topluluk.sqlite",
+    "ogrenci_kulubu": "dev/dev_databases/ogrenci_kulubu/ogrenci_kulubu.sqlite",
+    "super_kahraman": "dev/dev_databases/super_kahraman/super_kahraman.sqlite",
+    "toksikoloji": "dev/dev_databases/toksikoloji/toksikoloji.sqlite",
+    "tromboz_tahmini": "dev/dev_databases/tromboz_tahmini/tromboz_tahmini.sqlite",
+}
+
+
+def extract_zip_safely(zip_bytes: bytes, dest_dir: Path) -> list[Path]:
+    """Extract ZIP entries safely inside ``dest_dir`` (prevents Zip Slip)."""
+    dest_resolved = dest_dir.resolve()
+    dest_resolved.mkdir(parents=True, exist_ok=True)
+    extracted: list[Path] = []
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
+        for member in archive.infolist():
+            if member.is_dir():
+                continue
+            target = (dest_resolved / member.filename).resolve()
+            if not target.is_relative_to(dest_resolved):
+                raise ValueError(f"Güvensiz ZIP yolu reddedildi: {member.filename!r}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(member) as src, target.open("wb") as out:
+                out.write(src.read())
+            extracted.append(target)
+    return extracted
 
 
 def _download_hf_file(
@@ -170,6 +209,7 @@ def fetch_turspider_dev(
     dest_dir: Path,
     *,
     revision: str = TURSPIDER_REVISION,
+    include_databases: bool = False,
 ) -> dict[str, Any]:
     """Fetch TURSpider dev split and verify with :func:`load_turspider`."""
     out_dir = dest_dir / "turspider"
@@ -182,7 +222,7 @@ def fetch_turspider_dev(
     json_path = out_dir / "dev.json"
     count, json_sha = convert_turspider_csv_to_json(csv_path, json_path)
     loaded = load_turspider(json_path, split="dev")
-    return {
+    result: dict[str, Any] = {
         "dataset": "turspider",
         "repo_id": TURSPIDER_REPO,
         "revision": revision,
@@ -194,12 +234,25 @@ def fetch_turspider_dev(
         "json_path": str(json_path),
         "verified_count": len(loaded),
     }
+    if include_databases:
+        db_root = out_dir / "databases"
+        extracted_count = 0
+        for url in TURSPIDER_DB_ARCHIVE_URLS:
+            if not url.startswith("https://"):
+                raise ValueError(f"Yalnızca HTTPS kaynaklarına izin verilir: {url}")
+            req = urllib.request.Request(url, headers={"User-Agent": "trsql-dataset-fetcher/1.0"})  # noqa: S310
+            with urllib.request.urlopen(req, timeout=180) as resp:  # noqa: S310
+                extracted_count += len(extract_zip_safely(resp.read(), db_root))
+        result["db_dir"] = str(db_root)
+        result["extracted_files"] = extracted_count
+    return result
 
 
 def fetch_birdturk_dev(
     dest_dir: Path,
     *,
     revision: str = BIRDTURK_REVISION,
+    include_databases: bool = False,
 ) -> dict[str, Any]:
     """Fetch BIRDTurk dev split ONLY (strictly refuses train per ADR-0009)."""
     out_dir = dest_dir / "birdturk"
@@ -216,7 +269,7 @@ def fetch_birdturk_dev(
         dest_path=out_dir / "dev_tables_tr.json",
     )
     loaded = load_birdturk(dev_json, split="dev")
-    return {
+    result: dict[str, Any] = {
         "dataset": "birdturk",
         "repo_id": BIRDTURK_REPO,
         "revision": revision,
@@ -228,6 +281,16 @@ def fetch_birdturk_dev(
         "tables_sha256": sha256_file(dev_tables),
         "json_path": str(dev_json),
     }
+    if include_databases:
+        db_root = out_dir / "databases"
+        db_hashes: dict[str, str] = {}
+        for db_id, remote_path in BIRDTURK_DEV_DB_REMOTE_PATHS.items():
+            dest_db = db_root / db_id / f"{db_id}.sqlite"
+            _download_hf_file(BIRDTURK_REPO, remote_path, revision=revision, dest_path=dest_db)
+            db_hashes[db_id] = sha256_file(dest_db)
+        result["db_dir"] = str(db_root)
+        result["db_sha256s"] = db_hashes
+    return result
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -239,15 +302,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         choices=["enterprise", "turspider", "birdturk"],
         default=["enterprise", "turspider", "birdturk"],
     )
+    parser.add_argument(
+        "--include-databases",
+        action="store_true",
+        help="TURSpider ve BIRDTurk dev SQLite veritabanlarını da indirir.",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     manifest: dict[str, Any] = {}
     if "enterprise" in args.datasets:
         manifest["enterprise"] = build_enterprise_bundle(args.dest)
     if "turspider" in args.datasets:
-        manifest["turspider"] = fetch_turspider_dev(args.dest)
+        manifest["turspider"] = fetch_turspider_dev(args.dest, include_databases=args.include_databases)
     if "birdturk" in args.datasets:
-        manifest["birdturk"] = fetch_birdturk_dev(args.dest)
+        manifest["birdturk"] = fetch_birdturk_dev(args.dest, include_databases=args.include_databases)
 
     manifest_path = args.dest / "manifest.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
