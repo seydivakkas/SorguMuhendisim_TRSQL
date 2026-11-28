@@ -60,16 +60,22 @@ def test_llama_cpp_gpu_smoke_and_vram_budget(tmp_path: Path) -> None:
         ),
         user=f"Şema:\n{schema_sql}\n\nSoru: Trabzon şehrindeki bayilerin adlarını listele.",
     )
-    raw = adapter.generate(prompt, GenerationParams(temperature=0.0, max_tokens=256))
+    raw = adapter.generate(prompt, GenerationParams(temperature=0.0, max_tokens=512))
     assert raw.strip()
 
     sqlite_db = _build_demo_sqlite(tmp_path)
     schema = sqlite_db.introspect()
 
-    from backend.sql_generator import extract_sql
+    from backend.sql_generator import extract_sql_and_reasoning
 
-    extracted_sql = extract_sql(raw)
-    cand = SQLCandidate(sql=extracted_sql, dialect=Dialect.SQLITE, model_id=adapter.info.model_id, attempt=1)
+    extracted_sql, reasoning = extract_sql_and_reasoning(raw)
+    cand = SQLCandidate(
+        sql=extracted_sql,
+        dialect=Dialect.SQLITE,
+        model_id=adapter.info.model_id,
+        attempt=1,
+        reasoning=reasoning,
+    )
     assert cand.sql
 
     report = SQLValidator(ValidationSettings()).validate(

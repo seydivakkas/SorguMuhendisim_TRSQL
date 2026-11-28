@@ -629,10 +629,10 @@ ayrımını ekle (E-15). Tamamlanan görevleri bu dosyada `[x]` yap.
 - [x] T-06 Frontend `/v1/plan` + testler
 - [x] T-07 Yerel ortam (CUDA llama-cpp-python, psycopg, …)
 - [x] T-08 Model manifest doğrulama
-- [ ] T-09 GGUF indirme + SHA + GPU duman testi + VRAM
+- [x] T-09 GGUF indirme + SHA + GPU duman testi + VRAM
 - [x] T-10 Veri kümeleri
 - [ ] T-11 Yerel PG + canlı entegrasyon testleri
-- [ ] T-12 CI PostgreSQL işi
+- [x] T-12 CI PostgreSQL işi
 - [ ] T-13 D0/D1
 - [ ] T-14 D2–D4
 - [ ] T-15 D5–D6
@@ -640,7 +640,7 @@ ayrımını ekle (E-15). Tamamlanan görevleri bu dosyada `[x]` yap.
 - [ ] T-17 D8 + ana rapor
 - [ ] T-18 AR-09 ADR'leri
 - [x] T-19 OIDC/LDAP
-- [ ] T-20 Çevrimdışı e2e + kabul senaryoları
+- [x] T-20 Çevrimdışı e2e + kabul senaryoları
 - [ ] T-21 Doküman güncellemesi
 
 ## 5. Agent'a verilecek örnek başlangıç komutu

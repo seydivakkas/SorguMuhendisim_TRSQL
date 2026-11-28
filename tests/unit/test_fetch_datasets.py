@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import io
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ from tools.fetch_datasets import (
     _download_hf_file,
     build_enterprise_bundle,
     convert_turspider_csv_to_json,
+    extract_zip_safely,
 )
 
 
@@ -48,3 +51,18 @@ def test_fetch_refuses_birdturk_train_split(tmp_path: Path) -> None:
         )
     with pytest.raises(ValueError, match="ADR-0009"):
         load_birdturk(tmp_path / "missing.json", split="train")
+
+
+def test_extract_zip_safely_blocks_zip_slip(tmp_path: Path) -> None:
+    safe_buf = io.BytesIO()
+    with zipfile.ZipFile(safe_buf, "w") as zf:
+        zf.writestr("araba_1/araba_1.sqlite", b"sqlite-bytes")
+    extracted = extract_zip_safely(safe_buf.getvalue(), tmp_path / "dbs")
+    assert len(extracted) == 1
+    assert extracted[0].name == "araba_1.sqlite"
+
+    evil_buf = io.BytesIO()
+    with zipfile.ZipFile(evil_buf, "w") as zf:
+        zf.writestr("../../outside.sqlite", b"evil")
+    with pytest.raises(ValueError, match="Güvensiz ZIP yolu"):
+        extract_zip_safely(evil_buf.getvalue(), tmp_path / "dbs2")

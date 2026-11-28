@@ -70,7 +70,7 @@ CANDIDATE_MODELS: dict[str, ModelSpec] = {
             "resolve/1c699b3c71728ffc64f84028ad08f6394a6ecec8/"
             "Hati-Glint-SQL-9B-v1.Q4_K_M.gguf"
         ),
-        sha256=None,
+        sha256="6f6b7c7325de943c4eec24d6dcfdf445af645b28a6de96104a397ef0f3471415",
         role="sql_generation",
         context_length=8192,
         vram_mb_estimate=6400,
@@ -95,7 +95,7 @@ CANDIDATE_MODELS: dict[str, ModelSpec] = {
             "resolve/4534c21a8e97ba2cc85faf4446e6e0ee737b761c/"
             "XiYanSQL-QwenCoder-7B-2504.Q5_K_M.gguf"
         ),
-        sha256=None,
+        sha256="78fa28d0c53fb56498ea92d7ec13d9b3485e7264afe61aa783ef58e01422e278",
         role="sql_generation",
         context_length=8192,
         vram_mb_estimate=6100,
@@ -120,7 +120,7 @@ CANDIDATE_MODELS: dict[str, ModelSpec] = {
             "resolve/8e1a51188952afa8021bce6c8b3e5b495b3e85cd/"
             "Arctic-Text2SQL-R1-7B.Q5_K_M.gguf"
         ),
-        sha256=None,
+        sha256="157cc3e1caafb02a7e4c7abc6e23fbe1bb1b75ef1623fc54885bd17b1a8c0c5d",
         role="sql_generation",
         context_length=8192,
         vram_mb_estimate=6100,
