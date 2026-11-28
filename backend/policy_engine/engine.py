@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, TokenError
 
 from backend.core.config import ExecutionSettings
 from backend.core.contracts import ApprovedQuery, AuthContext, ValidationReport, Verdict
@@ -34,7 +34,7 @@ class PolicyEngine:
         cap = min(auth.max_rows, self._settings.max_rows)
         try:
             statements = [s for s in sqlglot.parse(report.candidate.sql, read=dialect.value) if s is not None]
-        except ParseError as exc:
+        except (ParseError, TokenError) as exc:
             raise SecurityViolation("onaylanan sorgu ayrıştırılamadı") from exc
 
         if len(statements) != 1:

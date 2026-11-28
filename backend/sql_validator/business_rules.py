@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, TokenError
 
 from backend.core.contracts import (
     CheckName,
@@ -156,7 +156,7 @@ def _table_has_any_column(schema: SchemaSnapshot, tables: set[str], candidates: 
 def _extract_fragment_columns(fragment: str, dialect_value: str) -> set[str]:
     try:
         parsed = sqlglot.parse_one(fragment, read=dialect_value)
-    except ParseError:
+    except (ParseError, TokenError):
         return set()
     return {c.name.lower() for c in parsed.find_all(exp.Column) if not isinstance(c.this, exp.Star)}
 
@@ -164,7 +164,7 @@ def _extract_fragment_columns(fragment: str, dialect_value: str) -> set[str]:
 def _extract_fragment_tables(fragment: str, dialect_value: str) -> set[str]:
     try:
         parsed = sqlglot.parse_one(fragment, read=dialect_value)
-    except ParseError:
+    except (ParseError, TokenError):
         return set()
     tables: set[str] = set()
     for c in parsed.find_all(exp.Column):
@@ -204,7 +204,7 @@ def _check_knowledge_metrics(
         # Check deduction expression if metric defines one (e.g., total_amount - return_amount)
         try:
             expr_ast = sqlglot.parse_one(metric.expression, read=dialect_val)
-        except ParseError:
+        except (ParseError, TokenError):
             expr_ast = None
         if expr_ast is not None and any(expr_ast.find_all(exp.Sub)):
             expr_cols = {c.name.lower() for c in expr_ast.find_all(exp.Column)}

@@ -12,7 +12,7 @@ from typing import Any, overload
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, TokenError
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,7 @@ def has_top_level_order_by(sql: str, dialect: str | None = None) -> bool:
         return False
     try:
         tree = sqlglot.parse_one(stripped, read=dialect)
-    except ParseError:
+    except (ParseError, TokenError):
         return False
     while isinstance(tree, exp.Subquery):
         tree = tree.this

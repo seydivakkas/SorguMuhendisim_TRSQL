@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, TokenError
 
 from backend.core.contracts import OutcomeStatus
 
@@ -42,7 +42,7 @@ def is_sql_potentially_unsafe(
         return True
     try:
         statements = [s for s in sqlglot.parse(stripped, read=dialect) if s is not None]
-    except ParseError:
+    except (ParseError, TokenError):
         return False
     if len(statements) != 1:
         return True

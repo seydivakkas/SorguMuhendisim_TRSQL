@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, TokenError
 
 from backend.core.contracts import LinkedSchema, SchemaSnapshot
 
@@ -33,7 +33,7 @@ def extract_gold_tables_and_columns(
 
     try:
         tree = sqlglot.parse_one(stripped, read=dialect)
-    except ParseError:
+    except (ParseError, TokenError):
         return ExtractedSchema(tables=frozenset(), columns=frozenset())
 
     cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
