@@ -44,6 +44,7 @@ class RuleBasedTurkishParser:
         *,
         use_zemberek: bool = False,
         ambiguity_detector: AmbiguityDetector | None = None,
+        enable_ambiguity: bool = True,
     ) -> None:
         self._lexicon = {normalize_question(k): v for k, v in (lexicon or {}).items()}
         self._locations = frozenset(normalize_question(x) for x in locations)
@@ -51,6 +52,7 @@ class RuleBasedTurkishParser:
         known_stems = set(self._lexicon.keys()) | set(self._locations)
         self._morphology = TurkishMorphologyAnalyzer(known_stems, use_zemberek=use_zemberek)
         self._ambiguity = ambiguity_detector or AmbiguityDetector()
+        self._enable_ambiguity = enable_ambiguity
 
     def parse(self, question: str) -> ParsedQuestion:
         text = normalize_question(question)
@@ -69,12 +71,16 @@ class RuleBasedTurkishParser:
         mentions = self._mentions(raw_tokens, tokens)
         intent = self._intent(text, sort)
 
-        ambiguities = self._ambiguity.detect(
-            normalized_text=text,
-            intent=intent,
-            mentions=tuple(mentions),
-            temporal=tuple(temporal),
-            sort=sort,
+        ambiguities = (
+            self._ambiguity.detect(
+                normalized_text=text,
+                intent=intent,
+                mentions=tuple(mentions),
+                temporal=tuple(temporal),
+                sort=sort,
+            )
+            if self._enable_ambiguity
+            else ()
         )
 
         return ParsedQuestion(

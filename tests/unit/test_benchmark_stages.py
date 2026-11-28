@@ -158,3 +158,42 @@ def test_configured_embedding_env_uses_create_embedding_adapter(
     )
     assert res["embedder"] == "adapter:fake"
     assert res["warnings"] == []
+
+
+def test_d0_skips_ambiguity_interception_while_d4_enables_it(
+    tmp_path: Path,
+    knowledge: InMemoryKnowledgeBase,
+) -> None:
+    db_file = _write_demo_db(tmp_path / "demo.sqlite")
+    ds_file = tmp_path / "ranking_open_domain.jsonl"
+    row = {
+        "id": "q_rank",
+        "question": "En yüksek oranlı bayiler hangileri?",
+        "gold_sql": "SELECT name FROM dealers",
+        "db_id": "demo",
+        "category": "normal",
+        "difficulty": "easy",
+    }
+    ds_file.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    def _run(stage: str, model: FakeModelAdapter) -> dict[str, object]:
+        cfg = ExperimentConfig(
+            name=f"amb-{stage.lower()}",
+            stage=stage,
+            dataset="enterprise",
+            dataset_path=str(ds_file),
+            allow_dirty=True,
+            dialect=Dialect.SQLITE,
+            db_path=str(db_file),
+        )
+        return run_benchmark(cfg, model=model, knowledge=knowledge, output_dir=tmp_path / f"out_{stage}")
+
+    m_d0 = FakeModelAdapter(["SELECT name FROM dealers"], model_id="fake-d0")
+    res_d0 = _run("D0", m_d0)
+    assert len(m_d0.prompts) == 1
+    assert res_d0["summary"]["outcome_counts"]["answered"] == 1  # type: ignore[index]
+
+    m_d4 = FakeModelAdapter(["SELECT name FROM dealers"], model_id="fake-d4")
+    res_d4 = _run("D4", m_d4)
+    assert len(m_d4.prompts) == 0
+    assert res_d4["summary"]["outcome_counts"]["needs_clarification"] == 1  # type: ignore[index]

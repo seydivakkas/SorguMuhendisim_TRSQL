@@ -169,6 +169,7 @@ def _write_runner_config(
     dataset_path: Path,
     db_path: Path,
     allow_dirty: bool,
+    stage: str = "D0",
 ) -> Path:
     out_dir = tmp_path / "out"
     cfg = tmp_path / "config.toml"
@@ -178,8 +179,8 @@ def _write_runner_config(
     cfg.write_text(
         f"""
 [experiment]
-name = "smoke-d0"
-stage = "D0"
+name = "smoke-{stage.lower()}"
+stage = "{stage}"
 dataset = "enterprise"
 dataset_path = "{dataset_path.as_posix()}"
 split = "eval"
@@ -298,7 +299,13 @@ def test_runner_end_to_end_with_fake_model_and_breakdowns(
         "\n".join(json.dumps(row, ensure_ascii=False) for row in items) + "\n",
         encoding="utf-8",
     )
-    cfg = _write_runner_config(tmp_path, dataset_path=ds_path, db_path=db_path, allow_dirty=True)
+    cfg = _write_runner_config(
+        tmp_path,
+        dataset_path=ds_path,
+        db_path=db_path,
+        allow_dirty=True,
+        stage="D4",
+    )
 
     # q3 is intercepted as NEEDS_CLARIFICATION at L2 so model is NOT called for q3!
     scripted = [
@@ -476,7 +483,13 @@ def test_runner_records_gold_sqlite_timeout_warning_instead_of_crashing(
         ),
         encoding="utf-8",
     )
-    cfg = _write_runner_config(tmp_path, dataset_path=ds_path, db_path=db_path, allow_dirty=True)
+    cfg = _write_runner_config(
+        tmp_path,
+        dataset_path=ds_path,
+        db_path=db_path,
+        allow_dirty=True,
+        stage="D4",
+    )
     model = FakeModelAdapter(["SELECT COUNT(*) FROM dealers"], model_id="fake-tmo")
     out_dir = tmp_path / "out_tmo"
 
