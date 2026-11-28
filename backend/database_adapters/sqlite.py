@@ -91,18 +91,34 @@ class SQLiteAdapter:
             names = [r[0] for r in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
             )]  # fmt: skip
-            tables: list[TableInfo] = []
+            cols_by_table: list[tuple[str, str, tuple[ColumnInfo, ...]]] = []
+            pk_by_table: dict[str, str] = {}
             for name in names:
                 quoted = '"' + name.replace('"', '""') + '"'
                 cols = tuple(
                     ColumnInfo(name=r[1], data_type=r[2] or "", nullable=not r[3], is_primary_key=bool(r[5]))
                     for r in conn.execute(f"PRAGMA table_info({quoted})")
                 )
-                fks = tuple(
-                    ForeignKey(column=r[3], ref_table=r[2], ref_column=r[4])
-                    for r in conn.execute(f"PRAGMA foreign_key_list({quoted})")
-                )
-                tables.append(TableInfo(name=name, columns=cols, foreign_keys=fks))
+                cols_by_table.append((name, quoted, cols))
+                pk_col = next((c.name for c in cols if c.is_primary_key), None)
+                if pk_col is not None:
+                    pk_by_table[name] = pk_col
+                    pk_by_table[name.casefold()] = pk_col
+
+            tables: list[TableInfo] = []
+            for name, quoted, cols in cols_by_table:
+                fks: list[ForeignKey] = []
+                for r in conn.execute(f"PRAGMA foreign_key_list({quoted})"):
+                    ref_table = str(r[2]) if r[2] is not None else ""
+                    from_col = str(r[3]) if r[3] is not None else ""
+                    ref_col = (
+                        str(r[4])
+                        if r[4] is not None
+                        else (pk_by_table.get(ref_table) or pk_by_table.get(ref_table.casefold()) or "")
+                    )
+                    if from_col and ref_table and ref_col:
+                        fks.append(ForeignKey(column=from_col, ref_table=ref_table, ref_column=ref_col))
+                tables.append(TableInfo(name=name, columns=cols, foreign_keys=tuple(fks)))
             return SchemaSnapshot(dialect=Dialect.SQLITE, tables=tuple(tables))
         finally:
             conn.close()
