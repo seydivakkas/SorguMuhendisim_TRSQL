@@ -21,10 +21,11 @@ _NUMBER_WORDS: dict[str, int] = {
     "sekiz": 8, "dokuz": 9, "on": 10, "yirmi": 20, "elli": 50, "yüz": 100,
 }  # fmt: skip
 
-_DESC_MARKERS = ("en çok", "en fazla", "en yüksek", "en büyük", "en iyi")
-_ASC_MARKERS = ("en az", "en düşük", "en küçük", "en kötü")
+_DESC_MARKERS = ("en çok", "en fazla", "en yüksek", "en büyük", "en iyi", "büyükten küçüğe")
+_ASC_MARKERS = ("en az", "en düşük", "en küçük", "en kötü", "küçükten büyüğe")
+_THRESHOLD_RANK_RE = re.compile(r"\ben\s+(?:az|fazla|yüksek|düşük)\s+(?:bir\b|%|\d)")
 _COUNT_MARKERS = ("kaç", "kaç tane", "sayısı")
-_TREND_MARKERS = ("trend", "değişim", "aylık", "yıllık", "zamanla", "gidişat", "seyir")
+_TREND_MARKERS = ("trend", "değişim", "zamanla", "gidişat", "seyir")
 _AGG_MARKERS = ("toplam", "ortalama", "ortalaması", "toplamı")
 _COMPARE_MARKERS = ("karşılaştır", "kıyasla", "göre fark")
 
@@ -96,9 +97,10 @@ class RuleBasedTurkishParser:
 
     @staticmethod
     def _sort(text: str) -> SortDirection | None:
-        if any(m in text for m in _DESC_MARKERS):
+        cleaned = _THRESHOLD_RANK_RE.sub(" ", text)
+        if any(m in cleaned for m in _DESC_MARKERS):
             return SortDirection.DESC
-        if any(m in text for m in _ASC_MARKERS):
+        if any(m in cleaned for m in _ASC_MARKERS):
             return SortDirection.ASC
         return None
 
@@ -115,10 +117,10 @@ class RuleBasedTurkishParser:
 
     @staticmethod
     def _intent(text: str, sort: SortDirection | None) -> Intent:
-        if sort is not None:
-            return Intent.RANKING
         if any(re.search(rf"\b{m}\b", text) for m in _COUNT_MARKERS):
             return Intent.COUNT
+        if sort is not None:
+            return Intent.RANKING
         if any(m in text for m in _TREND_MARKERS):
             return Intent.TREND
         if any(m in text for m in _COMPARE_MARKERS):

@@ -61,6 +61,33 @@ def _scoped_authorizer(auth: AuthContext) -> _Authorizer:
     return check
 
 
+_PII_SAMPLE_KEYWORDS = frozenset(
+    {
+        "tax_number",
+        "vergi_no",
+        "tckn",
+        "tc_kimlik",
+        "telefon",
+        "eposta",
+        "email",
+        "iban",
+        "password",
+        "parola",
+        "sifre",
+        "credit_card",
+        "maas",
+        "brut_maas",
+        "net_maas",
+        "prim",
+    }
+)
+
+
+def _is_pii_sample_col(col_name: str) -> bool:
+    low = col_name.lower()
+    return low in _PII_SAMPLE_KEYWORDS or any(kw in low for kw in _PII_SAMPLE_KEYWORDS)
+
+
 class SQLiteAdapter:
     """Read-only SQLite access with layered protection:
 
@@ -145,3 +172,48 @@ class SQLiteAdapter:
             truncated=truncated,
             elapsed_ms=(time.perf_counter() - started) * 1000,
         )
+
+    def sample_values(
+        self,
+        schema: SchemaSnapshot | None = None,
+        *,
+        max_per_column: int = 3,
+    ) -> dict[str, tuple[object, ...]]:
+        """Collect up to ``max_per_column`` distinct non-PII categorical samples per column."""
+        if max_per_column <= 0:
+            return {}
+        target_schema = schema if schema is not None else self.introspect()
+        conn = self._connect()
+        conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, _MAX_VALUE_BYTES)
+        conn.set_authorizer(_authorizer)
+        samples: dict[str, tuple[object, ...]] = {}
+        try:
+            for table in target_schema.tables:
+                q_table = '"' + table.name.replace('"', '""') + '"'
+                for col in table.columns:
+                    if col.is_primary_key or _is_pii_sample_col(col.name):
+                        continue
+                    dtype = col.data_type.upper()
+                    is_text = any(tok in dtype for tok in ("TEXT", "CHAR", "CLOB", "STR"))
+                    is_flag = col.name.lower() in {"aktif", "is_active"}
+                    if not (is_text or is_flag):
+                        continue
+                    # Skip likely date/timestamp or free-form long text identifiers by name heuristic
+                    if any(
+                        skip in col.name.lower() for skip in ("tarih", "_dt", "_date", "aciklama", "takip_no")
+                    ):
+                        continue
+                    q_col = '"' + col.name.replace('"', '""') + '"'
+                    try:
+                        rows = conn.execute(
+                            f"SELECT DISTINCT {q_col} FROM {q_table} WHERE {q_col} IS NOT NULL LIMIT ?",
+                            (max_per_column,),
+                        ).fetchall()
+                    except sqlite3.Error:
+                        continue
+                    vals = tuple(r[0] for r in rows if r[0] is not None and str(r[0]).strip())
+                    if vals:
+                        samples[f"{table.name}.{col.name}"] = vals
+        finally:
+            conn.close()
+        return samples
