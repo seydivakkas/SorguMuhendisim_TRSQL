@@ -43,18 +43,25 @@ def test_sqlite_sample_values_skips_pii_and_numeric_ids(tmp_path: Path) -> None:
             sehir TEXT NOT NULL,
             vergi_no TEXT NOT NULL,
             tckn TEXT NOT NULL,
-            aktif INTEGER NOT NULL
+            aktif INTEGER NOT NULL,
+            kod_alani TEXT NOT NULL
         );
-        INSERT INTO bayiler VALUES (1, 'İstanbul', '1234567890', '11111111111', 1);
-        INSERT INTO bayiler VALUES (2, 'Trabzon', '9876543210', '22222222222', 0);
+        INSERT INTO bayiler VALUES (1, 'İstanbul', '1234567890', '11111111111', 1, 'k0');
+        INSERT INTO bayiler VALUES (2, 'Trabzon', '9876543210', '22222222222', 0, 'k1');
         """
     )
+    for i in range(2, 30):
+        conn.execute(
+            "INSERT INTO bayiler VALUES (?, 'Trabzon', '0', '0', 1, ?)",
+            (i + 1, f"k{i}"),
+        )
     conn.commit()
     conn.close()
 
     samples = SQLiteAdapter(db_file).sample_values()
     assert samples["bayiler.sehir"] == ("İstanbul", "Trabzon")
     assert set(samples["bayiler.aktif"]) == {1, 0}
+    assert "bayiler.kod_alani" not in samples
     assert "bayiler.vergi_no" not in samples
     assert "bayiler.tckn" not in samples
     assert "bayiler.bayi_id" not in samples

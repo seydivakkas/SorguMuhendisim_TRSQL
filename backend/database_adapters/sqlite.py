@@ -205,13 +205,20 @@ class SQLiteAdapter:
                         continue
                     q_col = '"' + col.name.replace('"', '""') + '"'
                     try:
-                        rows = conn.execute(
-                            f"SELECT DISTINCT {q_col} FROM {q_table} WHERE {q_col} IS NOT NULL LIMIT ?",
-                            (max_per_column,),
+                        # Only surface low-cardinality categorical/enum columns (<= 25 distinct values)
+                        # so wide tables are not bloated by arbitrary IDs, URLs, or free-text samples.
+                        probe = conn.execute(
+                            f"SELECT DISTINCT {q_col} FROM {q_table} WHERE {q_col} IS NOT NULL LIMIT 26",
                         ).fetchall()
                     except sqlite3.Error:
                         continue
-                    vals = tuple(r[0] for r in rows if r[0] is not None and str(r[0]).strip())
+                    if len(probe) > 25:
+                        continue
+                    vals = tuple(
+                        r[0]
+                        for r in probe[:max_per_column]
+                        if r[0] is not None and str(r[0]).strip() and len(str(r[0]).strip()) <= 32
+                    )
                     if vals:
                         samples[f"{table.name}.{col.name}"] = vals
         finally:
