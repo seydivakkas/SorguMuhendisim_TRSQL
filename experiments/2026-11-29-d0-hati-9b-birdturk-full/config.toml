@@ -1,15 +1,14 @@
 [experiment]
-name = "2026-11-28-d1-arctic-7b-birdturk"
-stage = "D1"
+name = "2026-11-29-d0-hati-9b-birdturk-full"
+stage = "D0"
 dataset = "birdturk"
 dataset_path = "datasets/external/birdturk/dev.json"
 split = "dev"
 allow_dirty = false
 seed = 42
-template_id = "mschema_v1"
-quantization = "Q5_K_M"
-max_examples = 50
-description = "T-13 D1 taban çizgisi: Arctic-Text2SQL-R1-7B (Q5_K_M) + M-Schema — birdturk"
+template_id = "ddl_v1"
+quantization = "Q4_K_M"
+description = "T-13 D0 tam dev koşusu: Hati-Glint-SQL-9B-v1 (Q4_K_M) + DDL — birdturk full"
 
 [database]
 dialect = "sqlite"

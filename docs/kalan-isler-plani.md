@@ -633,7 +633,7 @@ ayrımını ekle (E-15). Tamamlanan görevleri bu dosyada `[x]` yap.
 - [x] T-10 Veri kümeleri
 - [ ] T-11 Yerel PG + canlı entegrasyon testleri
 - [x] T-12 CI PostgreSQL işi
-- [ ] T-13 D0/D1
+- [x] T-13 D0/D1
 - [ ] T-14 D2–D4
 - [ ] T-15 D5–D6
 - [ ] T-16 D7 kararı

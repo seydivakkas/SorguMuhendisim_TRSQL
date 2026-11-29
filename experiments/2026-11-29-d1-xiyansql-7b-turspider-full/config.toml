@@ -1,18 +1,18 @@
 [experiment]
-name = "2026-11-28-d1-arctic-7b-enterprise"
+name = "2026-11-29-d1-xiyansql-7b-turspider-full"
 stage = "D1"
-dataset = "enterprise"
-dataset_path = "datasets/external/enterprise/eval.jsonl"
-split = "eval"
+dataset = "turspider"
+dataset_path = "datasets/external/turspider/dev.json"
+split = "dev"
 allow_dirty = false
 seed = 42
 template_id = "mschema_v1"
 quantization = "Q5_K_M"
-description = "T-13 D1 taban çizgisi: Arctic-Text2SQL-R1-7B (Q5_K_M) + M-Schema — enterprise"
+description = "T-13 D1 tam dev koşusu: XiYanSQL-QwenCoder-7B-2504 (Q5_K_M) + M-Schema — turspider full"
 
 [database]
 dialect = "sqlite"
-path = "datasets/external/enterprise/erp_eval.sqlite"
+db_dir = "datasets/external/turspider/databases"
 
 [auth]
 user_id = "eval-runner"

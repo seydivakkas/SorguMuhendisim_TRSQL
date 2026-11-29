@@ -1,19 +1,18 @@
 [experiment]
-name = "2026-11-28-d0-arctic-7b-birdturk"
+name = "2026-11-29-d0-hati-9b-turspider-full"
 stage = "D0"
-dataset = "birdturk"
-dataset_path = "datasets/external/birdturk/dev.json"
+dataset = "turspider"
+dataset_path = "datasets/external/turspider/dev.json"
 split = "dev"
 allow_dirty = false
 seed = 42
 template_id = "ddl_v1"
-quantization = "Q5_K_M"
-max_examples = 50
-description = "T-13 D0 taban çizgisi: Arctic-Text2SQL-R1-7B (Q5_K_M) + DDL — birdturk"
+quantization = "Q4_K_M"
+description = "T-13 D0 tam dev koşusu: Hati-Glint-SQL-9B-v1 (Q4_K_M) + DDL — turspider full"
 
 [database]
 dialect = "sqlite"
-db_dir = "datasets/external/birdturk/databases"
+db_dir = "datasets/external/turspider/databases"
 
 [auth]
 user_id = "eval-runner"
@@ -29,7 +28,7 @@ offline = true
 max_attempts = 1
 
 [settings.execution]
-timeout_ms = 15000
+timeout_ms = 5000
 max_rows = 1000
 
 [settings.validation]
