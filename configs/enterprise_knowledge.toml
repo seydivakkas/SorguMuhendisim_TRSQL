@@ -3,7 +3,7 @@
 
 [[rules]]
 rule_id = "ENT-R001"
-term = "geçerli sipariş (net ciro / net satış kapsamı)"
+term = "geçerli sipariş"
 definition = "Net ciro, net satış ve iade düşümü hesaplanırken iptal edilmemiş (durum <> 'iptal') siparişler geçerli sayılır."
 sql_fragment = "siparisler.durum <> 'iptal'"
 source = "ERP Politikası v1.0"
@@ -12,16 +12,14 @@ approved = true
 [[rules]]
 rule_id = "ENT-R002"
 term = "iade düşümü ve net ciro"
-definition = "Net satış / net ciro hesaplanırken iptal edilmemiş siparişlerden iade tutarı düşülür (toplam_tutar - iade_tutari)."
-sql_fragment = "SUM(siparisler.toplam_tutar - siparisler.iade_tutari)"
+definition = "Net satış / net ciro hesaplanırken iptal edilmemiş siparişlerden iade tutarı düşülür: SUM(siparisler.toplam_tutar - siparisler.iade_tutari)."
 source = "ERP Politikası v1.0"
 approved = true
 
 [[rules]]
 rule_id = "ENT-R003"
 term = "KDV hariç net ciro"
-definition = "KDV hariç net ciro için toplam tutardan hem KDV tutarı hem iade tutarı düşülür (toplam_tutar - kdv_tutari - iade_tutari)."
-sql_fragment = "SUM(siparisler.toplam_tutar - siparisler.kdv_tutari - siparisler.iade_tutari)"
+definition = "KDV hariç net ciro için toplam tutardan hem KDV tutarı hem iade tutarı düşülür: SUM(siparisler.toplam_tutar - siparisler.kdv_tutari - siparisler.iade_tutari)."
 source = "ERP Politikası v1.0"
 approved = true
 
@@ -52,8 +50,7 @@ approved = true
 [[rules]]
 rule_id = "ENT-R007"
 term = "brüt kâr"
-definition = "Sipariş kalemleri veya ürünlerde birim_fiyat veya satir_tutari üzerinden maliyet_fiyati düşülerek hesaplanır."
-sql_fragment = "SUM(siparis_kalemleri.satir_tutari - siparis_kalemleri.miktar * urunler.maliyet_fiyati)"
+definition = "Sipariş kalemleri veya ürünlerde satır tutarından maliyet düşülerek hesaplanır: SUM(siparis_kalemleri.satir_tutari - siparis_kalemleri.miktar * urunler.maliyet_fiyati)."
 source = "Finans Politikası v1.0"
 approved = true
 
