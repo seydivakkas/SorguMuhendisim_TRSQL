@@ -638,10 +638,10 @@ ayrımını ekle (E-15). Tamamlanan görevleri bu dosyada `[x]` yap.
 - [x] T-15 D5–D6 ([rapor](../experiments/reports/d5-d6.md))
 - [x] T-16 D7 kararı — `uygulanmadı` ([hata analizi](../experiments/reports/d7-error-analysis.md))
 - [x] T-17 D8 + ana rapor ([rapor](../experiments/reports/ablation-summary.md))
-- [ ] T-18 AR-09 ADR'leri
+- [x] T-18 AR-09 ADR'leri ([ADR-0012–0017](../docs/adr/README.md))
 - [x] T-19 OIDC/LDAP
 - [x] T-20 Çevrimdışı e2e + kabul senaryoları
-- [ ] T-21 Doküman güncellemesi
+- [x] T-21 Doküman güncellemesi
 
 ## 5. Agent'a verilecek örnek başlangıç komutu
 

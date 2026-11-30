@@ -27,18 +27,18 @@ SorguMuhendisim_TRSQL/
 │   ├── database_adapters/    # L7  SQLite / PostgreSQL sürücüleri
 │   ├── result_engine/        # L8  Tablo, grafik, Türkçe açıklama
 │   └── observability/        # L9  Audit, maskeleme, metrikler
-├── frontend/                 # L0  React + TypeScript (AR-10)
+├── frontend/                 # L0  React + TypeScript (tamamlandı)
 ├── models/                   # Model kartları ve indirme betikleri (ağırlıklar git'e girmez)
 ├── datasets/                 # Veri kümesi kartları ve lisanslar (ham veri git'e girmez)
 ├── benchmarks/               # Değerlendirme koşucuları ve metrik tanımları
 ├── experiments/              # D0–D8 deney konfigürasyonları ve sonuç özetleri
-├── synthetic_data/           # Sentetik kurumsal veri üretimi (AR-06)
+├── synthetic_data/           # Sentetik kurumsal veri üretimi
 ├── security_policies/        # Rol / tablo / sütun politikaları (örnekler)
-├── tests/                    # unit · security · integration · architecture
+├── tests/                    # unit · security · integration · architecture · postgres · gpu
 ├── configs/                  # Çalışma zamanı ayarları (gizli bilgi içermez)
 ├── research/                 # Literatür notları, AR paketi raporları
 ├── docs/                     # Mimari, ADR, güvenlik, değerlendirme, rehberler
-├── deployment/               # On-prem dağıtım (AR-10)
+├── deployment/               # On-prem dağıtım (Docker Compose, PG SQL, kurulum betikleri)
 └── tools/                    # Geliştirici araçları (sınır denetleyici vb.)
 ```
 
@@ -74,6 +74,7 @@ flowchart LR
 | `fastapi`, `starlette`, `uvicorn` | `api` |
 | `llama_cpp`, `onnxruntime`, `torch`, `transformers` | `model_engine` |
 | `sqlglot` | `sql_validator`, `policy_engine` |
+| `jwt`, `cryptography` | `auth` (çevrimdışı OIDC / yerel JWKS doğrulama, ADR-0011) |
 | `requests`, `httpx`, `urllib3` | hiçbiri (offline-first) |
 
 ## Genel API kuralı

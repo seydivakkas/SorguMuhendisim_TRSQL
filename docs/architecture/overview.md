@@ -272,7 +272,7 @@ Sistemin bütün bileşenlerini izler.
 
 Her istek için her aşamada bir `AuditEvent` yazılır. Audit kayıtlarında hassas veriler,
 erişim anahtarları ve kişisel bilgiler (TCKN, e-posta, telefon, IBAN, kart) **maskelenir**.
-OpenTelemetry dışa aktarımı AR-08 adayıdır.
+OpenTelemetry dışa aktarımı `observability` modülünde opsiyonel köprü olarak uygulanmıştır.
 
 ## 5. Modular Monolith
 
@@ -304,25 +304,24 @@ Ayrıntılar: [modül haritası](module-map.md) · [veri sözleşmeleri](data-co
 - Multi-stage SQL Verification
 - Scientific Benchmark & Evaluation
 
-## 7. Teknoloji yığını (uygulanan v1.0 bileşenleri)
+## 7. Teknoloji yığını (karara bağlanan v1.0 bileşenleri — ADR-0012–0017)
 
-| Alan | Uygulanan teknoloji / modül | Paket |
+| Alan | Kesinleşen teknoloji / modül | İlgili ADR / Paket |
 |---|---|---|
 | Backend | Python ≥ 3.11 + FastAPI + çevrimdışı MCP adaptörü | AR-07, AR-10 |
-| Frontend | React + TypeScript + Vite (`frontend/`) | AR-10 |
+| Kimlik Doğrulama | Çevrimdışı OIDC / JWT (`PyJWT[crypto]`, yerel JWKS) + RBAC | [ADR-0011](../adr/0011-offline-oidc-jwt-auth.md) |
+| Frontend | React + TypeScript + Vite (`frontend/`, Apache ECharts) | AR-10 |
 | Veri sözleşmeleri | Pydantic v2 (`backend/core/contracts.py`) | F0 |
 | Veritabanı erişimi | `DatabaseAdapter` portu (`SQLiteAdapter`, `PostgresAdapter`) | AR-07 |
-| Kurumsal veritabanı | PostgreSQL (salt okunur rol + RLS + `statement_timeout`) | AR-07 |
+| Kurumsal veritabanı | PostgreSQL 16 (salt okunur `nl2sql_reader` + RLS + KVKK maskeleme + `statement_timeout`) | AR-07 |
 | Yerel test veritabanı | SQLite (`mode=ro`, `query_only`, authorizer) | — |
-| Yerel LLM inference | `LlamaCppAdapter` (GGUF + KV cache / VRAM bütçesi) + `FakeModelAdapter` | AR-02, AR-05 |
-| Adaptif yönlendirme | `ComplexityRouter` (`DIRECT` / `THINKING`) + tutarlılık oylaması | AR-05 |
-| Türkçe NLP | Morfoloji, normalizasyon, zaman çözümleme, belirsizlik + Zemberek kancası | AR-03 |
-| Schema Graph & Linking | `SchemaGraph` (Steiner JOIN) + `HybridSchemaLinker` (çift yönlü) | AR-03 |
-| SQL AST | SQLGlot (8 aşamalı doğrulama + `PolicyEngine`) | AR-07 |
-| Vektör arama | `DenseRetriever` (FAISS/CPU opsiyonel + `DeterministicHashEmbedder` / BGE-M3) | AR-04 |
-| Kelime & değer arama | `BM25Retriever` + `ValueLinker` (MinHash-LSH + Levenshtein) | AR-04 |
-| Retrieval Fusion | Ağırlıklı RRF (`HybridKnowledgeRetriever`) + KPI şablonları (`SemanticLayer`) | AR-04 |
-| Sentetik veri & eğitim | `synthetic_data/` kurumsal veri üreticisi + benchmark alt yapısı | AR-06 |
-| Test altyapısı | Pytest (`unit`, `security`, `integration`, `architecture`) + `mypy --strict` + `ruff` | — |
-| Benchmark & Observability | `benchmarks/` koşucuları + `MetricsCollector` (opsiyonel OpenTelemetry köprüsü) | AR-08 |
-| Dağıtım | `deployment/` (Docker Compose + model doğrulama + kurulum betikleri) | AR-10 |
+| Yerel LLM & Nicemleme | `LlamaCppAdapter` (`Hati-Glint-SQL-9B-v1` Q4_K_M & `XiYanSQL-QwenCoder-7B-2504` Q5_K_M, `q8_0` KV cache, `M-Schema`) + `FakeModelAdapter` | [ADR-0012](../adr/0012-model-selection-and-quantization.md) |
+| Adaptif yönlendirme | `ComplexityRouter` (`DIRECT`/`THINKING`) + sınırlı onarım (`max_attempts=3`) + `grammar_constrained=false` | [ADR-0016](../adr/0016-adaptive-routing-bounded-retry-and-no-gbnf.md) |
+| Türkçe NLP | Saf Python morfoloji ayrıştırıcısı + opsiyonel Zemberek kancası (zorunlu JVM yok) | [ADR-0015](../adr/0015-rule-based-turkish-nlp-over-zemberek.md) |
+| Schema Graph & Linking | `SchemaGraph` (Steiner FK) + `HybridSchemaLinker` (çift yönlü) | [ADR-0013](../adr/0013-hybrid-schema-linking.md) |
+| SQL AST | SQLGlot (8 aşamalı doğrulama + `PolicyEngine`) | [ADR-0007](../adr/0007-defense-in-depth-sql-security.md) |
+| Çoklu RAG & Değerler | `BM25Retriever` + `DenseRetriever` (`bge-m3-q8_0`) + `ValueLinker` (MinHash-LSH) + Ağırlıklı RRF (zorunlu FAISS yok) | [ADR-0014](../adr/0014-hybrid-rag-and-no-mandatory-faiss.md) |
+| Semantik Katman & Eğitim | Deterministik KPI şablonları (`D8`) · `D7` ince ayarı `uygulanmadı` (`synthetic_data/` eval-izole) | [ADR-0017](../adr/0017-no-d7-finetune-and-deterministic-kpi-templates.md) |
+| Test altyapısı | Pytest (`unit`, `security`, `integration`, `architecture`, `postgres`, `gpu`) + `mypy --strict` + `ruff` | — |
+| Benchmark & Observability | `benchmarks/` D0–D8 koşucuları + `MetricsCollector` (korumalı OpenTelemetry köprüsü) | AR-08 |
+| Dağıtım | `deployment/` (Docker Compose + model SHA-256 doğrulama + kurulum betikleri) | AR-10 |
