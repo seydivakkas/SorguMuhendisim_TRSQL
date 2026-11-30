@@ -1,0 +1,120 @@
+[experiment]
+name = "2026-11-29-d6-t08-v1-a3-xiyansql-7b-enterprise"
+stage = "D6"
+dataset = "enterprise"
+dataset_path = "datasets/external/enterprise/eval.jsonl"
+split = "eval"
+allow_dirty = false
+seed = 42
+template_id = "mschema_v1"
+quantization = "Q5_K_M"
+knowledge_path = "configs/enterprise_knowledge.toml"
+description = "T-15 D6: XiYanSQL-QwenCoder-7B-2504 (Q5_K_M) — Pareto D6 (t=0.8, v_t=0.8, vote=1, attempts=3) — enterprise"
+
+[database]
+dialect = "sqlite"
+path = "datasets/external/enterprise/erp_eval.sqlite"
+
+[stage_overrides]
+vote_candidates = 1
+max_attempts = 3
+grammar_constrained = false
+
+[auth]
+user_id = "eval-runner"
+tenant_id = "benchmark"
+roles = ["analyst"]
+allowed_tables = ["bayiler", "bolgeler", "calisanlar", "cust_loyalty", "departmanlar", "depolar", "destek_talepleri", "faturalar", "iade_kalemleri", "iadeler", "inv_ledger", "kampanyalar", "kategoriler", "masraflar", "musteri_segmentleri", "musteriler", "odemeler", "prod_pricing_hist", "satin_alma_siparisleri", "satis_hedefleri", "sevkiyatlar", "siparis_kalemleri", "siparisler", "stok_hareketleri", "tedarikciler", "urunler", "wh_stock_snap"]
+denied_columns = ["bayiler.vergi_no", "bayiler.telefon", "bayiler.eposta", "calisanlar.tckn", "musteriler.tckn", "musteriler.telefon", "musteriler.eposta", "tedarikciler.vergi_no", "tedarikciler.telefon", "tedarikciler.eposta", "odemeler.iban", "maaslar.iban"]
+max_rows = 1000
+
+[lexicons]
+locations = ["adana", "ankara", "antalya", "bursa", "diyarbakır", "erzurum", "gaziantep", "ığdır", "istanbul", "izmir", "kayseri", "kocaeli", "konya", "mersin", "rize", "samsun", "şanlıurfa", "trabzon"]
+
+[lexicons.nlp]
+"bayi" = "entity"
+"müşteri" = "entity"
+"sipariş" = "entity"
+"ürün" = "entity"
+"fatura" = "entity"
+"departman" = "entity"
+"çalışan" = "entity"
+"depo" = "entity"
+"sevkiyat" = "entity"
+"kampanya" = "entity"
+"satış" = "metric"
+"ciro" = "metric"
+"net ciro" = "metric"
+"net satış" = "metric"
+"satış tutarı" = "metric"
+"brüt kâr" = "metric"
+"kâr marjı" = "metric"
+"bütçe" = "metric"
+"borç" = "metric"
+"prim" = "metric"
+"masraf" = "metric"
+"iade" = "metric"
+"sadakat puanı" = "metric"
+"fiyat" = "metric"
+
+[lexicons.schema]
+"bayi" = "bayiler"
+"müşteri" = "musteriler"
+"sipariş" = "siparisler"
+"sipariş kalemi" = "siparis_kalemleri"
+"ürün" = "urunler"
+"kategori" = "kategoriler"
+"bölge" = "bolgeler"
+"segment" = "musteri_segmentleri"
+"fatura" = "faturalar"
+"ödeme" = "odemeler"
+"iade" = "iadeler"
+"iade kalemi" = "iade_kalemleri"
+"departman" = "departmanlar"
+"çalışan" = "calisanlar"
+"maaş" = "maaslar"
+"depo" = "depolar"
+"stok hareketi" = "stok_hareketleri"
+"stok anlık" = "wh_stock_snap"
+"tedarikçi" = "tedarikciler"
+"satın alma" = "satin_alma_siparisleri"
+"hedef" = "satis_hedefleri"
+"masraf" = "masraflar"
+"destek" = "destek_talepleri"
+"sevkiyat" = "sevkiyatlar"
+"kampanya" = "kampanyalar"
+"sadakat" = "cust_loyalty"
+"fatura defteri" = "inv_ledger"
+"fiyat geçmişi" = "prod_pricing_hist"
+
+[settings]
+offline = true
+
+[settings.retry]
+max_attempts = 3
+
+[settings.execution]
+timeout_ms = 5000
+max_rows = 1000
+
+[settings.validation]
+max_joins = 6
+fail_closed_input_guard = true
+
+[settings.routing]
+enabled = true
+thinking_threshold = 0.8
+vote_candidates = 1
+vote_threshold = 0.8
+grammar_constrained = false
+
+[settings.model]
+adapter = "llama_cpp"
+model_path_env = "TRSQL_MODEL_PATH"
+embedding_model_path_env = "TRSQL_EMBEDDING_MODEL_PATH"
+context_length = 8192
+vram_budget_mb = 6800
+kv_cache_type = "q8_0"
+flash_attn = true
+n_gpu_layers = -1
+seed = 42

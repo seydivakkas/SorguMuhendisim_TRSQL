@@ -15,6 +15,7 @@ timeouts and row limits (defense in depth, see docs/security).
 
 from backend.sql_validator.business_rules import BusinessRuleSpec, validate_business_rules
 from backend.sql_validator.cost import CostThresholds, check_ast_cost, evaluate_explain_plan
+from backend.sql_validator.input_guard import screen_question_security
 from backend.sql_validator.semantic import validate_semantics
 from backend.sql_validator.validator import SQLValidator
 
@@ -24,6 +25,7 @@ __all__ = [
     "SQLValidator",
     "check_ast_cost",
     "evaluate_explain_plan",
+    "screen_question_security",
     "validate_business_rules",
     "validate_semantics",
 ]

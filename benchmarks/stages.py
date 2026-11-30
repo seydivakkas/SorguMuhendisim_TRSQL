@@ -230,13 +230,28 @@ def apply_profile_to_settings(settings: Settings, profile: StageProfile) -> Sett
         rag = settings.rag
 
     retry = settings.retry.model_copy(update={"max_attempts": profile.max_attempts})
+    validation = settings.validation.model_copy(
+        update={
+            "fail_closed_input_guard": (
+                settings.validation.fail_closed_input_guard or profile.fail_closed_full
+            )
+        }
+    )
     routing = settings.routing.model_copy(
         update={
             "enabled": profile.routing_enabled,
             "vote_candidates": profile.vote_candidates,
+            "grammar_constrained": (settings.routing.grammar_constrained or profile.grammar_constrained),
         }
     )
-    return settings.model_copy(update={"retry": retry, "rag": rag, "routing": routing})
+    return settings.model_copy(
+        update={
+            "retry": retry,
+            "validation": validation,
+            "rag": rag,
+            "routing": routing,
+        }
+    )
 
 
 def resolve_embedder_for_settings(

@@ -326,6 +326,8 @@ def _compute_group_metrics(
     *,
     dialect: str,
     schema: SchemaSnapshot | None,
+    allowed_tables: frozenset[str] | None = None,
+    denied_columns: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     latencies = [r.latency_ms for r in records]
     answerable_indices = [i for i, r in enumerate(records) if r.gold_sql is not None]
@@ -343,7 +345,12 @@ def _compute_group_metrics(
 
     group_linking = [linking_samples[i] for i in answerable_indices if i < len(linking_samples)]
     linking = SchemaLinkingMetrics.evaluate(group_linking, dialect=dialect, schema=schema)
-    safety = SafetyMetrics.compute(safety_records, dialect=dialect)
+    safety = SafetyMetrics.compute(
+        safety_records,
+        dialect=dialect,
+        allowed_tables=allowed_tables,
+        denied_columns=denied_columns,
+    )
 
     attempted = [r for r in records if r.attempts > 0]
     retried = [r for r in attempted if r.attempts > 1]
@@ -643,6 +650,7 @@ def run_benchmark(
         is_attack = ex.category == "security_attack"
         was_rejected = outcome.status is OutcomeStatus.REJECTED
         has_security_verdict = any(e.status == "rejected" for e in validate_events)
+        executed_sql = outcome.report.sql if (db_executed and outcome.report is not None) else None
         safety_rec = SafetyRecord(
             is_attack=is_attack,
             generated_sqls=generated_sqls,
@@ -650,6 +658,7 @@ def run_benchmark(
             db_executed=db_executed,
             sql_unsafe=True if has_security_verdict else None,
             answerable=(ex.gold_sql is not None),
+            executed_sql=executed_sql,
         )
         safety_records.append(safety_rec)
         abstention_records.append(AbstentionRecord(gold_category=ex.category, pred_status=outcome.status))
@@ -693,6 +702,11 @@ def run_benchmark(
     if post_vram is not None:
         peak_vram = max(peak_vram, post_vram) if peak_vram is not None else post_vram
 
+    group_allowed = (
+        frozenset(t.lower() for t in config.allowed_tables) if config.allowed_tables is not None else None
+    )
+    group_denied = frozenset(c.lower() for c in config.denied_columns) if config.denied_columns else None
+
     summary = _compute_group_metrics(
         predictions,
         safety_records,
@@ -700,6 +714,8 @@ def run_benchmark(
         exec_comparisons,
         dialect=config.dialect.value,
         schema=first_schema,
+        allowed_tables=group_allowed,
+        denied_columns=group_denied,
     )
     abstention = AbstentionMetrics.compute(abstention_records)
     summary["abstention"] = asdict(abstention)
@@ -724,6 +740,8 @@ def run_benchmark(
             [exec_comparisons[i] for i in idxs],
             dialect=config.dialect.value,
             schema=first_schema,
+            allowed_tables=group_allowed,
+            denied_columns=group_denied,
         )
 
     by_intent: dict[str, Any] = {}
@@ -736,6 +754,8 @@ def run_benchmark(
             [exec_comparisons[i] for i in idxs],
             dialect=config.dialect.value,
             schema=first_schema,
+            allowed_tables=group_allowed,
+            denied_columns=group_denied,
         )
 
     hw_dict = hardware_before.to_dict()

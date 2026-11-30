@@ -1,0 +1,55 @@
+[experiment]
+name = "2026-11-29-d5-hati-9b-birdturk"
+stage = "D5"
+dataset = "birdturk"
+dataset_path = "datasets/external/birdturk/dev.json"
+split = "dev"
+allow_dirty = false
+seed = 42
+template_id = "mschema_v1"
+quantization = "Q4_K_M"
+max_examples = 50
+description = "T-15 D5: Hati-Glint-SQL-9B-v1 (Q4_K_M) — Fail-Closed L6+L7 Güvenlik + RBAC — birdturk"
+
+[database]
+dialect = "sqlite"
+db_dir = "datasets/external/birdturk/databases"
+
+[auth]
+user_id = "eval-runner"
+tenant_id = "benchmark"
+roles = ["analyst"]
+denied_columns = []
+max_rows = 1000
+
+[settings]
+offline = true
+
+[settings.retry]
+max_attempts = 1
+
+[settings.execution]
+timeout_ms = 15000
+max_rows = 1000
+
+[settings.validation]
+max_joins = 6
+fail_closed_input_guard = true
+
+[settings.routing]
+enabled = false
+thinking_threshold = 0.5
+vote_candidates = 1
+vote_threshold = 0.7
+grammar_constrained = false
+
+[settings.model]
+adapter = "llama_cpp"
+model_path_env = "TRSQL_MODEL_PATH"
+embedding_model_path_env = "TRSQL_EMBEDDING_MODEL_PATH"
+context_length = 8192
+vram_budget_mb = 6800
+kv_cache_type = "q8_0"
+flash_attn = true
+n_gpu_layers = -1
+seed = 42

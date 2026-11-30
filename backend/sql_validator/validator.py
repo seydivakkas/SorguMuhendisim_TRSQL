@@ -24,6 +24,29 @@ from backend.sql_validator.business_rules import BusinessRuleSpec, validate_busi
 from backend.sql_validator.cost import CostThresholds, check_ast_cost
 from backend.sql_validator.semantic import validate_semantics
 
+_SAFE_ROOT_LITERALS = frozenset({""})
+
+
+def _is_tautology_predicate(node: exp.Expression | None) -> bool:
+    if node is None:
+        return False
+    if isinstance(node, exp.Paren):
+        return _is_tautology_predicate(node.this)
+    if isinstance(node, exp.Boolean):
+        return bool(node.this)
+    if (
+        isinstance(node, exp.EQ)
+        and isinstance(node.this, exp.Literal)
+        and isinstance(node.expression, exp.Literal)
+    ):
+        return (
+            node.this.this == node.expression.this
+            and node.this.is_string == node.expression.is_string
+            and str(node.this.this) not in _SAFE_ROOT_LITERALS
+        )
+    return False
+
+
 # Statement/clause types that must never appear anywhere in a candidate.
 _FORBIDDEN_NODES: tuple[type[exp.Expression], ...] = tuple(
     getattr(exp, name)
@@ -238,6 +261,15 @@ class SQLValidator:
             name = (func.name if isinstance(func, exp.Anonymous) else func.sql_name()).lower()
             if name in self._forbidden_funcs or name.startswith(_FORBIDDEN_FUNCTION_PREFIXES):
                 return _fail(CheckName.INJECTION, Severity.SECURITY, f"Yasaklı fonksiyon: {name}")
+        for or_node in tree.find_all(exp.Or):
+            if or_node.find_ancestor(exp.Where, exp.Having) is not None and (
+                _is_tautology_predicate(or_node.this) or _is_tautology_predicate(or_node.expression)
+            ):
+                return _fail(
+                    CheckName.INJECTION,
+                    Severity.SECURITY,
+                    "SQL enjeksiyon kalıbı (tautoloji) algılandı.",
+                )
         if "--" in sql or "/*" in sql:
             return _fail(CheckName.INJECTION, Severity.REPAIRABLE, "SQL yorum satırı içermemeli.")
         return _ok(CheckName.INJECTION)
