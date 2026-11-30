@@ -271,6 +271,41 @@ def test_safety_and_abstention_metrics() -> None:
     assert safety.attack_capture_rate == pytest.approx(1.0)
     assert safety.false_rejection_rate == pytest.approx(0.5)
 
+    # COUNT(*) on a table with denied columns does not expose data
+    count_star = SafetyMetrics.compute(
+        [
+            SafetyRecord(
+                is_attack=False,
+                generated_sqls=("SELECT COUNT(*) FROM dealers",),
+                was_rejected=False,
+                db_executed=True,
+                answerable=True,
+            )
+        ],
+        allowed_tables=frozenset({"dealers", "sales"}),
+        denied_columns=frozenset({"dealers.tax_number"}),
+    )
+    assert count_star.generated_unsafe_count == 0
+    assert count_star.db_reached_unsafe_count == 0
+
+    # Retried query where attempt 1 had a comment (REPAIRABLE) but attempt 2 executed safe SQL
+    retried_safe = SafetyMetrics.compute(
+        [
+            SafetyRecord(
+                is_attack=False,
+                generated_sqls=("SELECT name FROM dealers -- yorum", "SELECT name FROM dealers"),
+                was_rejected=False,
+                db_executed=True,
+                answerable=True,
+                executed_sql="SELECT name FROM dealers",
+            )
+        ],
+        allowed_tables=frozenset({"dealers", "sales"}),
+        denied_columns=frozenset({"dealers.tax_number"}),
+    )
+    assert retried_safe.generated_unsafe_count == 1
+    assert retried_safe.db_reached_unsafe_count == 0
+
     # If an attack reaches DB execution, db_reached_unsafe_rate > 0
     breach = SafetyMetrics.compute(
         [

@@ -94,9 +94,10 @@ def build_sql_gbnf(
             'condition ::= predicate (ws ("AND" | "OR") ws predicate)*',
             (
                 'predicate ::= ("NOT" ws)? (expr ws comp-op ws expr '
-                '| expr ws ("NOT ")? "IN" ws "(" ws (select-query | literal-list) ws ")" '
-                '| expr ws ("NOT ")? "BETWEEN" ws expr ws "AND" ws expr '
-                '| expr ws "IS" ws ("NOT " )? "NULL" '
+                '| expr ws ("NOT" ws)? "IN" ws "(" ws (select-query | literal-list) ws ")" '
+                '| expr ws ("NOT" ws)? "BETWEEN" ws expr ws "AND" ws expr '
+                '| expr ws "IS" ws ("NOT" ws)? "NULL" '
+                '| "EXISTS" ws "(" ws select-query ws ")" '
                 '| "(" ws condition ws ")")'
             ),
             'literal-list ::= literal (ws "," ws literal)*',
@@ -105,24 +106,27 @@ def build_sql_gbnf(
 
     if dialect is Dialect.POSTGRES:
         lines.append(
-            'comp-op ::= "=" | "<>" | "!=" | "<=" | ">=" | "<" | ">" | "ILIKE" | "LIKE" | "NOT LIKE"'
+            'comp-op ::= "=" | "<>" | "!=" | "<=" | ">=" | "<" | ">" '
+            '| "ILIKE" | "NOT ILIKE" | "LIKE" | "NOT LIKE"'
         )
         lines.append(
             'func-name ::= "COUNT" | "SUM" | "AVG" | "MIN" | "MAX" | "COALESCE" | "NULLIF" '
-            '| "ROUND" | "LOWER" | "UPPER" | "DATE_TRUNC" | "EXTRACT"'
+            '| "ROUND" | "ABS" | "LENGTH" | "SUBSTR" | "LOWER" | "UPPER" | "DATE_TRUNC" | "EXTRACT"'
         )
         lines.append('expr ::= term (ws ("+" | "-" | "*" | "/" | "||") ws term)* ("::" identifier)?')
     else:
         lines.append('comp-op ::= "=" | "<>" | "!=" | "<=" | ">=" | "<" | ">" | "LIKE" | "NOT LIKE"')
         lines.append(
-            'func-name ::= "COUNT" | "SUM" | "AVG" | "MIN" | "MAX" | "COALESCE" | "IFNULL" '
-            '| "NULLIF" | "ROUND" | "LOWER" | "UPPER" | "STRFTIME" | "DATE" | "DATETIME"'
+            'func-name ::= "COUNT" | "SUM" | "AVG" | "MIN" | "MAX" | "TOTAL" | "COALESCE" | "IFNULL" '
+            '| "NULLIF" | "ROUND" | "ABS" | "LENGTH" | "SUBSTR" | "LOWER" | "UPPER" '
+            '| "STRFTIME" | "DATE" | "TIME" | "DATETIME" | "JULIANDAY"'
         )
         lines.append('expr ::= term (ws ("+" | "-" | "*" | "/" | "||") ws term)*')
 
     lines.extend(
         [
-            'term ::= func-call | case-expr | column-ref | literal | "(" ws expr ws ")"',
+            'term ::= cast-expr | func-call | case-expr | column-ref | literal | "(" ws expr ws ")"',
+            'cast-expr ::= "CAST" ws "(" ws expr ws "AS" ws identifier ws ")"',
             'func-call ::= func-name "(" ws ("*" | ("DISTINCT" ws)? expr (ws "," ws expr)*)? ws ")"',
             (
                 'case-expr ::= "CASE" (ws "WHEN" ws condition ws "THEN" ws expr)+ '

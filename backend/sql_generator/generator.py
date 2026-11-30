@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import re
 import time
 
@@ -103,6 +104,14 @@ class SQLGenerator:
     def __init__(self, model: ModelAdapter, params: GenerationParams | None = None) -> None:
         self._model = model
         self._params = params or GenerationParams()
+        try:
+            sig = inspect.signature(model.generate)
+            p_map = sig.parameters
+            self._supports_grammar = "grammar" in p_map or any(
+                p.kind is inspect.Parameter.VAR_KEYWORD for p in p_map.values()
+            )
+        except (TypeError, ValueError):
+            self._supports_grammar = False
 
     def _generate_with_params(
         self,
@@ -110,9 +119,15 @@ class SQLGenerator:
         dialect: Dialect,
         attempt: int,
         params: GenerationParams,
+        *,
+        grammar: str | None = None,
     ) -> SQLCandidate:
         started = time.perf_counter()
-        raw = self._model.generate(prompt, params)
+        if grammar is not None and self._supports_grammar:
+            # ModelAdapter protocol stays 2-arg; LlamaCppAdapter accepts keyword-only grammar.
+            raw = self._model.generate(prompt, params, grammar=grammar)  # type: ignore[call-arg]
+        else:
+            raw = self._model.generate(prompt, params)
         elapsed = (time.perf_counter() - started) * 1000
         sql, reasoning = extract_sql_and_reasoning(raw)
         return SQLCandidate(
@@ -124,8 +139,15 @@ class SQLGenerator:
             reasoning=reasoning,
         )
 
-    def generate(self, prompt: PromptBundle, dialect: Dialect, attempt: int) -> SQLCandidate:
-        return self._generate_with_params(prompt, dialect, attempt, self._params)
+    def generate(
+        self,
+        prompt: PromptBundle,
+        dialect: Dialect,
+        attempt: int,
+        *,
+        grammar: str | None = None,
+    ) -> SQLCandidate:
+        return self._generate_with_params(prompt, dialect, attempt, self._params, grammar=grammar)
 
     def generate_candidates(
         self,
@@ -133,6 +155,8 @@ class SQLGenerator:
         dialect: Dialect,
         attempt: int,
         n: int = 1,
+        *,
+        grammar: str | None = None,
     ) -> list[SQLCandidate]:
         """Generate ``n`` SQL candidates for D6 self-consistency voting.
 
@@ -143,7 +167,7 @@ class SQLGenerator:
         if n < 1:
             raise ValueError(f"n must be >= 1, got {n}")
         if n == 1:
-            return [self.generate(prompt, dialect, attempt)]
+            return [self.generate(prompt, dialect, attempt, grammar=grammar)]
 
         base_temp = self._params.temperature
         candidates: list[SQLCandidate] = []
@@ -157,5 +181,5 @@ class SQLGenerator:
                 anchor = base_temp if base_temp > 0.0 else 0.15
                 temp = round(min(2.0, anchor + 0.05 * idx), 4)
                 params = self._params.model_copy(update={"temperature": temp})
-            candidates.append(self._generate_with_params(prompt, dialect, attempt, params))
+            candidates.append(self._generate_with_params(prompt, dialect, attempt, params, grammar=grammar))
         return candidates

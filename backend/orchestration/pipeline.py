@@ -49,7 +49,9 @@ from backend.core.ports import (
 from backend.observability import AuditLogger, MetricsCollector
 from backend.orchestration.routing import ComplexityRouter
 from backend.orchestration.voting import validate_with_context, vote_candidates
+from backend.prompt_engine import build_gbnf_grammar_for_mode
 from backend.semantic_layer import SemanticLayer
+from backend.sql_validator import screen_question_security
 
 REJECTED_MESSAGE = "Bu istek güvenlik politikası nedeniyle yerine getirilemedi."
 
@@ -122,21 +124,49 @@ def _build_prompt(
     return prompts.build(plan, scoped, knowledge, parsed, feedback)
 
 
+def _supports_kwarg(fn: object, name: str) -> bool:
+    if not callable(fn):
+        return False
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
+def _generate_single(
+    generator: SQLGeneratorPort,
+    prompt: PromptBundle,
+    dialect: Dialect,
+    attempt: int,
+    *,
+    grammar: str | None = None,
+) -> SQLCandidate:
+    if grammar is not None and _supports_kwarg(generator.generate, "grammar"):
+        return generator.generate(prompt, dialect, attempt, grammar=grammar)  # type: ignore[call-arg]
+    return generator.generate(prompt, dialect, attempt)
+
+
 def _generate_candidates(
     generator: SQLGeneratorPort,
     prompt: PromptBundle,
     dialect: Dialect,
     attempt: int,
     n: int,
+    *,
+    grammar: str | None = None,
 ) -> list[SQLCandidate]:
     if n <= 1:
-        return [generator.generate(prompt, dialect, attempt)]
+        return [_generate_single(generator, prompt, dialect, attempt, grammar=grammar)]
     gen_multi = getattr(generator, "generate_candidates", None)
     if callable(gen_multi):
-        result = gen_multi(prompt, dialect, attempt, n=n)
+        kwargs: dict[str, object] = {"n": n}
+        if grammar is not None and _supports_kwarg(gen_multi, "grammar"):
+            kwargs["grammar"] = grammar
+        result = gen_multi(prompt, dialect, attempt, **kwargs)
         if isinstance(result, list):
             return list(result)
-    return [generator.generate(prompt, dialect, attempt) for _ in range(n)]
+    return [_generate_single(generator, prompt, dialect, attempt, grammar=grammar) for _ in range(n)]
 
 
 class Pipeline:
@@ -163,6 +193,8 @@ class Pipeline:
         semantic_layer: SemanticLayer | None = None,
         metrics: MetricsCollector | None = None,
         today: Callable[[], date] | None = None,
+        fail_closed_input_guard: bool = False,
+        grammar_constrained: bool = False,
     ) -> None:
         self._s = stages
         self._schema = schema
@@ -174,6 +206,12 @@ class Pipeline:
         self._semantic_layer = semantic_layer
         self._metrics = metrics
         self._today = today
+        self._fail_closed_input_guard = fail_closed_input_guard
+        self._grammar_constrained = (
+            grammar_constrained
+            or (routing.grammar_constrained if routing is not None else False)
+            or (router.settings.grammar_constrained if router is not None else False)
+        )
 
     def _record_latency(self, stage: str, started: float) -> None:
         if self._metrics is not None:
@@ -276,6 +314,18 @@ class Pipeline:
         scoped = scope_schema(self._schema, auth)
         self._record_latency("scope_schema", t0)
         log(rid, auth, "scope_schema", "ok", tables=len(scoped.tables))
+
+        if self._fail_closed_input_guard:
+            guard_hit = screen_question_security(
+                request.question,
+                schema=self._schema,
+                auth=auth,
+            )
+            if guard_hit is not None:
+                log(rid, auth, "validate", "rejected", check="input_guard")
+                if self._metrics is not None:
+                    self._metrics.record_security_violation("input_guard")
+                return outcome(OutcomeStatus.REJECTED, 0, reason=REJECTED_MESSAGE)
 
         # L2
         t1 = time.perf_counter()
@@ -388,10 +438,26 @@ class Pipeline:
                 decision.mode,
                 denied_columns=auth.denied_columns,
             )
+            active_grammar = (
+                build_gbnf_grammar_for_mode(
+                    scoped.dialect,
+                    decision.mode,
+                    schema=scoped,
+                    fenced=True,
+                )
+                if self._grammar_constrained
+                else None
+            )
 
             if decision.num_candidates <= 1:
                 t_gen = time.perf_counter()
-                candidate = self._s.generator.generate(prompt, scoped.dialect, attempt)
+                candidate = _generate_single(
+                    self._s.generator,
+                    prompt,
+                    scoped.dialect,
+                    attempt,
+                    grammar=active_grammar,
+                )
                 self._record_latency("generate", t_gen)
 
                 t_val = time.perf_counter()
@@ -442,6 +508,7 @@ class Pipeline:
                 scoped.dialect,
                 attempt,
                 decision.num_candidates,
+                grammar=active_grammar,
             )
             self._record_latency("generate", t_gen)
 

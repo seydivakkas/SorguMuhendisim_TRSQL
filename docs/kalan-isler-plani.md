@@ -635,7 +635,7 @@ ayrımını ekle (E-15). Tamamlanan görevleri bu dosyada `[x]` yap.
 - [x] T-12 CI PostgreSQL işi
 - [x] T-13 D0/D1
 - [x] T-14 D2–D4
-- [ ] T-15 D5–D6
+- [x] T-15 D5–D6 ([rapor](../experiments/reports/d5-d6.md))
 - [ ] T-16 D7 kararı
 - [ ] T-17 D8 + ana rapor
 - [ ] T-18 AR-09 ADR'leri

@@ -29,6 +29,7 @@ class ValidationSettings(Contract):
     max_joins: int = Field(default=6, ge=0)
     max_explain_cost: float = Field(default=1_000_000.0, gt=0.0)
     max_explain_rows: int = Field(default=10_000_000, gt=0)
+    fail_closed_input_guard: bool = False
     forbidden_functions: tuple[str, ...] = (
         "pg_sleep",
         "pg_read_file",
@@ -72,6 +73,7 @@ class RoutingSettings(Contract):
     thinking_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
     vote_candidates: int = Field(default=4, ge=1)
     vote_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
+    grammar_constrained: bool = False
 
 
 class AuthSettings(Contract):

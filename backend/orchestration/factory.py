@@ -70,6 +70,8 @@ def build_default_pipeline(
         audit=AuditLogger(audit_sink),
         retry=settings.retry,
         today=today,
+        fail_closed_input_guard=settings.validation.fail_closed_input_guard,
+        grammar_constrained=settings.routing.grammar_constrained,
     )
 
 
@@ -165,4 +167,6 @@ def build_hybrid_pipeline(
         semantic_layer=semantic if use_kpi_templates else None,
         metrics=metrics,
         today=today,
+        fail_closed_input_guard=settings.validation.fail_closed_input_guard,
+        grammar_constrained=settings.routing.grammar_constrained,
     )

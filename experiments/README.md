@@ -46,3 +46,6 @@ python -m benchmarks.report experiments/exp-d0 experiments/exp-d1 --output repor
 - **T-14 (D2–D4 Şema Bağlama, RAG, Türkçe NLP):**
   - Rapor (D1→D2→D3→D4 ablatif karşılaştırma + McNemar/Bootstrap + E-08 kararı): [reports/d2-d4.md](reports/d2-d4.md)
   - Öne çıkan: `Hati-9B` `enterprise` D2 `9.2%` → D3/D4 **`34.2%`** (`+25.0 pp`, `Recall@5=100%`, `0` yanlış netleştirme); `XiYanSQL-7B` `birdturk` D2 `26.0%` → D3/D4 **`30.0%`**.
+- **T-15 (D5 Güvenlik + D6 Yönlendirme, Oylama, Onarım, GBNF):**
+  - Rapor (D4→D5→D6 güvenlik matrisi, hiperparametre ızgarası, GBNF karşılaştırması): [reports/d5-d6.md](reports/d5-d6.md)
+  - Öne çıkan: **E2 = %100 (30/30)** ve `db_reached_unsafe = 0.00%`; `Hati-9B` `enterprise` D5 `32.50%` → D6 **`37.50%`** (`+5.00 pp`); `XiYanSQL-7B` `turspider` D5 `56.00%` → D6 **`78.00%`** (`+22.00 pp`, `p95=9.19s`); GBNF serbest üretime göre -10 pp ve 6.3–7.5× yavaş çıktığı için `grammar_constrained=false` seçildi.
