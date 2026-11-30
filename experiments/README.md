@@ -49,3 +49,6 @@ python -m benchmarks.report experiments/exp-d0 experiments/exp-d1 --output repor
 - **T-15 (D5 Güvenlik + D6 Yönlendirme, Oylama, Onarım, GBNF):**
   - Rapor (D4→D5→D6 güvenlik matrisi, hiperparametre ızgarası, GBNF karşılaştırması): [reports/d5-d6.md](reports/d5-d6.md)
   - Öne çıkan: **E2 = %100 (30/30)** ve `db_reached_unsafe = 0.00%`; `Hati-9B` `enterprise` D5 `32.50%` → D6 **`37.50%`** (`+5.00 pp`); `XiYanSQL-7B` `turspider` D5 `56.00%` → D6 **`78.00%`** (`+22.00 pp`, `p95=9.19s`); GBNF serbest üretime göre -10 pp ve 6.3–7.5× yavaş çıktığı için `grammar_constrained=false` seçildi.
+- **T-16 (D7 Koşullu İnce Ayar Kararı):**
+  - Hata analizi (D6 sonrası 70 başarısız örnek elle etiketlendi) ve karar raporu: [reports/d7-error-analysis.md](reports/d7-error-analysis.md)
+  - Karar: **`D7 = uygulanmadı`** (`türkçe_lehçe = 0/70`, sistematik dil/lehçe hata sınıfı yok; baskın hata nedenleri şema projeksiyon/sütun eşleşmesi `%45.7` ve SQL mantığı/iş kuralı `%21.4`; ek olarak `enterprise_dataset.jsonl` 160/160 `eval` ayrımında ve `BIRDTurk` NC lisanslı olduğundan `ADR-0009` gereği eğitime giremez).
