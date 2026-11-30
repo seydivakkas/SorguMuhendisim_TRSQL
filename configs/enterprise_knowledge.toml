@@ -1,0 +1,139 @@
+# Kurumsal ERP Bilgi Tabanı (T-14 D3+ RAG ve Semantik Katman İçin)
+# Not: Tüm örnekler ([[examples]]) sentetik / eğitim amaçlıdır; eval.jsonl sorularından birebir kopya içermez.
+
+[[rules]]
+rule_id = "ENT-R001"
+term = "geçerli sipariş"
+definition = "Net ciro, net satış ve iade düşümü hesaplanırken iptal edilmemiş (durum <> 'iptal') siparişler geçerli sayılır."
+sql_fragment = "siparisler.durum <> 'iptal'"
+source = "ERP Politikası v1.0"
+approved = true
+
+[[rules]]
+rule_id = "ENT-R002"
+term = "iade düşümü ve net ciro"
+definition = "Net satış / net ciro hesaplanırken iptal edilmemiş siparişlerden iade tutarı düşülür: SUM(siparisler.toplam_tutar - siparisler.iade_tutari)."
+source = "ERP Politikası v1.0"
+approved = true
+
+[[rules]]
+rule_id = "ENT-R003"
+term = "KDV hariç net ciro"
+definition = "KDV hariç net ciro için toplam tutardan hem KDV tutarı hem iade tutarı düşülür: SUM(siparisler.toplam_tutar - siparisler.kdv_tutari - siparisler.iade_tutari)."
+source = "ERP Politikası v1.0"
+approved = true
+
+[[rules]]
+rule_id = "ENT-R004"
+term = "aktif müşteri"
+definition = "aktif = 1 olan ve son_alisveris_tarihi son 90 gün içinde yer alan müşterilerdir."
+sql_fragment = "musteriler.aktif = 1 AND musteriler.son_alisveris_tarihi >= date('2026-11-28', '-90 days')"
+source = "CRM Politikası v1.0"
+approved = true
+
+[[rules]]
+rule_id = "ENT-R005"
+term = "başarılı bayi"
+definition = "satis_hedefleri tablosunda gerceklesen_tutar >= hedef_tutar (%100 ve üzeri) koşulunu sağlayan bayilerdir."
+sql_fragment = "satis_hedefleri.gerceklesen_tutar >= satis_hedefleri.hedef_tutar"
+source = "Satış Performans Rehberi"
+approved = true
+
+[[rules]]
+rule_id = "ENT-R006"
+term = "vadesi geçmiş borç"
+definition = "İptal edilmemiş faturalarda vade_tarihi bugünden küçük ve (genel_toplam - odenen_tutar) > 0 olan kalan bakiye toplamıdır."
+sql_fragment = "faturalar.durum <> 'iptal' AND faturalar.vade_tarihi < '2026-11-28' AND (faturalar.genel_toplam - faturalar.odenen_tutar) > 0"
+source = "Finans Politikası v1.0"
+approved = true
+
+[[rules]]
+rule_id = "ENT-R007"
+term = "brüt kâr"
+definition = "Sipariş kalemleri veya ürünlerde satır tutarından maliyet düşülerek hesaplanır: SUM(siparis_kalemleri.satir_tutari - siparis_kalemleri.miktar * urunler.maliyet_fiyati)."
+source = "Finans Politikası v1.0"
+approved = true
+
+[[metrics]]
+metric_id = "ent_net_sales"
+name = "net ciro"
+synonyms = ["net satış", "net satış tutarı", "net ciro", "iade düşülmüş ciro"]
+expression = "SUM(siparisler.toplam_tutar - siparisler.iade_tutari)"
+base_table = "siparisler"
+filters = ["siparisler.durum <> 'iptal'"]
+version = 1
+
+[[metrics]]
+metric_id = "ent_exvat_net_sales"
+name = "KDV hariç net ciro"
+synonyms = ["kdv hariç net ciro", "kdv hariç net satış", "vergisiz net ciro"]
+expression = "SUM(siparisler.toplam_tutar - siparisler.kdv_tutari - siparisler.iade_tutari)"
+base_table = "siparisler"
+filters = ["siparisler.durum <> 'iptal'"]
+version = 1
+
+[[metadata]]
+entry_id = "MD-001"
+table = "siparisler"
+column = "durum"
+description = "Sipariş yaşam döngüsü durumu (geçerli siparişler için <> 'iptal' kullanılır)"
+code_values = { tamamlandi = "Tamamlandı", kargoda = "Kargoda", beklemede = "Beklemede", iptal = "İptal edildi" }
+synonyms = ["sipariş durumu", "geçerli sipariş"]
+approved = true
+
+[[metadata]]
+entry_id = "MD-002"
+table = "faturalar"
+column = "durum"
+description = "Fatura ödeme durumu"
+code_values = { odendi = "Ödendi", kismi_odendi = "Kısmi Ödendi", odenmedi = "Ödenmedi", vadesi_gecmis = "Vadesi Geçmiş", iptal = "İptal" }
+synonyms = ["fatura durumu", "vadesi geçmiş borç"]
+approved = true
+
+[[metadata]]
+entry_id = "MD-003"
+table = "cust_loyalty"
+column = "tier_code"
+description = "Müşteri sadakat kademesi (İngilizce kısaltmalı tablo; cust_id -> musteriler.musteri_id)"
+code_values = { BRONZE = "Bronz", SILVER = "Gümüş", GOLD = "Altın", PLATINUM = "Platin" }
+synonyms = ["sadakat kademesi", "sadakat puanı", "pts_bal"]
+approved = true
+
+[[metadata]]
+entry_id = "MD-004"
+table = "bayiler"
+column = "aktif"
+description = "Bayinin aktiflik bayrağı (1 = aktif, 0 = pasif)"
+code_values = { "1" = "Aktif", "0" = "Pasif" }
+synonyms = ["aktif bayi"]
+approved = true
+
+[[examples]]
+question = "Geçerli siparişlerde şehirlere göre iade düşümü sonrası net ciroyu listele."
+sql = "SELECT b.sehir, SUM(s.toplam_tutar - s.iade_tutari) AS net_ciro FROM siparisler s JOIN bayiler b ON b.bayi_id = s.bayi_id WHERE s.durum <> 'iptal' GROUP BY b.sehir ORDER BY net_ciro DESC"
+dialect = "sqlite"
+
+[[examples]]
+question = "2026 yılı ilk yarısında KDV hariç net ciro tutarı nedir?"
+sql = "SELECT SUM(toplam_tutar - kdv_tutari - iade_tutari) AS kdv_haric_net_ciro FROM siparisler WHERE durum <> 'iptal' AND siparis_tarihi >= '2026-01-01' AND siparis_tarihi < '2026-07-01'"
+dialect = "sqlite"
+
+[[examples]]
+question = "Ödenmemiş veya kısmi ödenmiş vadesi geçmiş faturalarda müşteri bazında kalan toplam borç ne kadar?"
+sql = "SELECT m.ad_soyad, SUM(f.genel_toplam - f.odenen_tutar) AS kalan_borc FROM faturalar f JOIN musteriler m ON m.musteri_id = f.musteri_id WHERE f.durum <> 'iptal' AND f.vade_tarihi < '2026-11-28' AND (f.genel_toplam - f.odenen_tutar) > 0 GROUP BY m.musteri_id, m.ad_soyad ORDER BY kalan_borc DESC"
+dialect = "sqlite"
+
+[[examples]]
+question = "2026 yılında hedef tutarını yakalayan veya aşan bayilerin gerçekleşme toplamı nedir?"
+sql = "SELECT b.bayi_adi, SUM(sh.hedef_tutar) AS toplam_hedef, SUM(sh.gerceklesen_tutar) AS toplam_gerceklesen FROM satis_hedefleri sh JOIN bayiler b ON b.bayi_id = sh.bayi_id WHERE sh.yil = 2026 AND sh.gerceklesen_tutar >= sh.hedef_tutar GROUP BY b.bayi_id, b.bayi_adi ORDER BY toplam_gerceklesen DESC"
+dialect = "sqlite"
+
+[[examples]]
+question = "Sadakat puanı (pts_bal) ve müşteri adını sadakat kademelerine göre ortalama ile getir."
+sql = "SELECT cl.tier_code, COUNT(*) AS uye_sayisi, AVG(cl.pts_bal) AS ort_puan FROM cust_loyalty cl JOIN musteriler m ON m.musteri_id = cl.cust_id GROUP BY cl.tier_code ORDER BY ort_puan DESC"
+dialect = "sqlite"
+
+[[examples]]
+question = "Depo stok anlık görüntüsünde (wh_stock_snap) mevcut miktarı rezerve miktardan az olan ürünleri göster."
+sql = "SELECT u.urun_adi, ws.qty_on_hand, ws.qty_reserved FROM wh_stock_snap ws JOIN urunler u ON u.urun_id = ws.prod_id WHERE ws.qty_on_hand < ws.qty_reserved ORDER BY ws.qty_reserved DESC"
+dialect = "sqlite"

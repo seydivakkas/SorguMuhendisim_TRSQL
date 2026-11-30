@@ -286,6 +286,10 @@ class HybridSchemaLinker:
         self._top_k_tables = max(1, top_k_tables)
         self._embed_weight = max(0.0, min(1.0, embed_weight))
         self._bidirectional = bidirectional
+        self._schema_embed_cache: dict[
+            tuple[tuple[str, str | None, str], ...],
+            tuple[tuple[tuple[str, str | None], ...], tuple[list[float], ...]],
+        ] = {}
 
     def link(self, question: ParsedQuestion, schema: SchemaSnapshot) -> LinkedSchema:
         """Link a parsed Turkish question against the RBAC-scoped ``schema``."""
@@ -306,12 +310,14 @@ class HybridSchemaLinker:
     ) -> BidirectionalLinkResult:
         """Compare pruned (high-precision) vs full (high-recall) schema candidates
         and return a reconciled :class:`LinkedSchema`."""
+        dense_scores = self._compute_dense_scores(question, schema)
         pruned = self._link_with_params(
             question,
             schema,
             min_score=max(self._min_score, 0.45),
             max_tables=min(self._top_k_tables, 4),
             expand_neighbors=False,
+            dense_scores=dense_scores,
         )
         full = self._link_with_params(
             question,
@@ -319,6 +325,7 @@ class HybridSchemaLinker:
             min_score=min(self._min_score, 0.22),
             max_tables=max(self._top_k_tables, len(schema.tables)),
             expand_neighbors=True,
+            dense_scores=dense_scores,
         )
 
         best_links: dict[tuple[str, str | None], SchemaLink] = {}
@@ -359,12 +366,14 @@ class HybridSchemaLinker:
         min_score: float,
         max_tables: int,
         expand_neighbors: bool,
+        dense_scores: dict[tuple[str, str | None], float] | None = None,
     ) -> LinkedSchema:
         if not schema.tables:
             return LinkedSchema(tables=(), links=(), join_path=())
 
         query_terms = self._extract_query_terms(question)
-        dense_scores = self._compute_dense_scores(question, schema)
+        if dense_scores is None:
+            dense_scores = self._compute_dense_scores(question, schema)
 
         # Track highest link per (table_lower, column_lower | None)
         best_links: dict[tuple[str, str | None], SchemaLink] = {}
@@ -571,25 +580,39 @@ class HybridSchemaLinker:
     ) -> dict[tuple[str, str | None], float]:
         if self._embedder is None:
             return {}
-        items: list[tuple[str, str | None, str]] = []
+        items_list: list[tuple[str, str | None, str]] = []
         for table in schema.tables:
             t_low = table.name.lower()
             t_desc = f"table {table.name} {table.description or ''}".strip()
-            items.append((t_low, None, t_desc))
+            items_list.append((t_low, None, t_desc))
             for col in table.columns:
                 c_desc = f"column {table.name}.{col.name} {col.data_type} {col.description or ''}".strip()
-                items.append((t_low, col.name.lower(), c_desc))
+                items_list.append((t_low, col.name.lower(), c_desc))
 
-        if not items:
+        if not items_list:
             return {}
-        texts = [question.normalized_text or question.original_text, *(txt for _, _, txt in items)]
-        vectors = self._embedder.embed(texts)
-        if len(vectors) != len(texts):
+        items_key = tuple(items_list)
+        cached = self._schema_embed_cache.get(items_key)
+        if cached is None:
+            schema_vecs = self._embedder.embed([txt for _, _, txt in items_key])
+            if len(schema_vecs) != len(items_key):
+                return {}
+            keys = tuple((t_low, c_low) for t_low, c_low, _ in items_key)
+            vecs = tuple(schema_vecs)
+            # Cap schema cache size to avoid unbounded growth across dynamic scopes.
+            if len(self._schema_embed_cache) >= 64:
+                self._schema_embed_cache.clear()
+            self._schema_embed_cache[items_key] = (keys, vecs)
+        else:
+            keys, vecs = cached
+
+        q_vecs = self._embedder.embed([question.normalized_text or question.original_text])
+        if len(q_vecs) != 1:
             return {}
-        q_vec = vectors[0]
+        q_vec = q_vecs[0]
         scores: dict[tuple[str, str | None], float] = {}
-        for (t_low, c_low, _), vec in zip(items, vectors[1:], strict=True):
-            scores[(t_low, c_low)] = _cosine_similarity(q_vec, vec)
+        for key, vec in zip(keys, vecs, strict=True):
+            scores[key] = _cosine_similarity(q_vec, vec)
         return scores
 
     def _fuse_score(self, lexical: float, dense: float) -> float:

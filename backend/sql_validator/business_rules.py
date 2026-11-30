@@ -246,7 +246,7 @@ def _check_knowledge_rules(
             term_norm = _tr_casefold(rule.term)
             if _question_mentions_cancellation(q_norm):
                 continue
-            if term_norm not in q_norm and not (rule_tables & queried):
+            if term_norm not in q_norm:
                 continue
         req_cols = _extract_fragment_columns(rule.sql_fragment, dialect_val)
         if req_cols and not (req_cols & filtered_cols):

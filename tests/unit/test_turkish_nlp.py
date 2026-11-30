@@ -258,3 +258,27 @@ def test_unanswerable_detection() -> None:
     detector = AmbiguityDetector()
     assert detector.detect_unanswerable("Bugün hava durumu nasıl?", mini_schema) is not None
     assert detector.detect_unanswerable("Bayilerin listesi nedir?", mini_schema) is None
+
+
+def test_clear_ranking_comparison_and_parenthetical_dates_not_flagged_ambiguous() -> None:
+    bare_parser = RuleBasedTurkishParser({}, frozenset(), today=lambda: REF_TODAY)
+    clear_cases = [
+        "Departmanların adlarını ve yıllık bütçelerini büyükten küçüğe sırala.",
+        "En yüksek toplam sipariş tutarına sahip ilk 5 müşteriyi getir.",
+        "Trabzon ve İzmir bayilerinin toplam masraflarını kıyasla.",
+        "2026 yılı üçüncü çeyreğinde (Temmuz-Eylül) en çok ciro yapan ilk 5 bayi hangisidir?",
+        "2026 yılı 10. ve 11. ayları arasında bayi bazında satış değişimini (Kasım - Ekim) hesapla.",
+        "2026 Kasım ayında hedefinin en az %100'üne ulaşan başarılı bayiler hangileridir?",
+        "K-12 öğrencileri için en yüksek uygun ücretsiz yemek oranı nedir?",
+        "Faturalar tablosuna göre KDV hariç toplam fatura tutarını aylara göre göster.",
+        "En çok konser yapılan yıl hangisidir?",
+        "1991'den sonra açılan veya 2000'den önce kapanan okulların puanları nedir?",
+    ]
+    for q in clear_cases:
+        parsed = bare_parser.parse(q)
+        assert not parsed.is_ambiguous, f"False ambiguity on {q!r}: {parsed.ambiguities}"
+
+    # Open-domain without lexicon must still catch genuinely vague ranking
+    assert bare_parser.parse("En iyi 5 bayi hangileri?").is_ambiguous
+    assert bare_parser.parse("En çok olan 3 bayi").is_ambiguous
+    assert bare_parser.parse("Bayi satışlarını karşılaştır").is_ambiguous

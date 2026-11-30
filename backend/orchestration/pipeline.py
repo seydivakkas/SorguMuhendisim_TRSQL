@@ -97,19 +97,25 @@ def _build_prompt(
     parsed: ParsedQuestion,
     feedback: tuple[str, ...],
     mode: ReasoningMode,
+    denied_columns: frozenset[str] = frozenset(),
 ) -> PromptBundle:
     try:
         sig = inspect.signature(prompts.build)
         params = sig.parameters
         supports_kwargs = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+        extra_kwargs: dict[str, object] = {}
         if supports_kwargs or "reasoning_mode" in params:
+            extra_kwargs["reasoning_mode"] = mode
+        if supports_kwargs or "denied_columns" in params:
+            extra_kwargs["denied_columns"] = denied_columns
+        if extra_kwargs:
             return prompts.build(
                 plan,
                 scoped,
                 knowledge,
                 parsed,
                 feedback,
-                reasoning_mode=mode,  # type: ignore[call-arg]
+                **extra_kwargs,
             )
     except (TypeError, ValueError):
         pass
@@ -380,6 +386,7 @@ class Pipeline:
                 parsed,
                 feedback,
                 decision.mode,
+                denied_columns=auth.denied_columns,
             )
 
             if decision.num_candidates <= 1:

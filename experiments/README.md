@@ -43,3 +43,6 @@ python -m benchmarks.report experiments/exp-d0 experiments/exp-d1 --output repor
   - Ana rapor (tam dev koşuları + `enterprise` + pilotlar + `tokens/s` + model seçimi): [reports/d0-d1.md](reports/d0-d1.md)
   - Tüm pilot/enterprise koşuları: [reports/d0-d1-pilot.md](reports/d0-d1-pilot.md)
   - Seçilen en iyi 2 model: `Hati-Glint-SQL-9B-v1` (`Q4_K_M`) ve `XiYanSQL-QwenCoder-7B-2504` (`Q5_K_M`) (`Qwen3-4B-Instruct-2507` hafif aday; `Arctic-Text2SQL-R1-7B` gecikme nedeniyle elendi).
+- **T-14 (D2–D4 Şema Bağlama, RAG, Türkçe NLP):**
+  - Rapor (D1→D2→D3→D4 ablatif karşılaştırma + McNemar/Bootstrap + E-08 kararı): [reports/d2-d4.md](reports/d2-d4.md)
+  - Öne çıkan: `Hati-9B` `enterprise` D2 `9.2%` → D3/D4 **`34.2%`** (`+25.0 pp`, `Recall@5=100%`, `0` yanlış netleştirme); `XiYanSQL-7B` `birdturk` D2 `26.0%` → D3/D4 **`30.0%`**.

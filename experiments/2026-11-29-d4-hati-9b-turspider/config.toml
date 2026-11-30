@@ -1,0 +1,47 @@
+[experiment]
+name = "2026-11-29-d4-hati-9b-turspider"
+stage = "D4"
+dataset = "turspider"
+dataset_path = "datasets/external/turspider/dev.json"
+split = "dev"
+allow_dirty = false
+seed = 42
+template_id = "mschema_v1"
+quantization = "Q4_K_M"
+max_examples = 50
+description = "T-14 D4: Hati-Glint-SQL-9B-v1 (Q4_K_M) + Türkçe NLP + Belirsizlik — turspider"
+
+[database]
+dialect = "sqlite"
+db_dir = "datasets/external/turspider/databases"
+
+[auth]
+user_id = "eval-runner"
+tenant_id = "benchmark"
+roles = ["analyst"]
+denied_columns = []
+max_rows = 1000
+
+[settings]
+offline = true
+
+[settings.retry]
+max_attempts = 1
+
+[settings.execution]
+timeout_ms = 5000
+max_rows = 1000
+
+[settings.validation]
+max_joins = 6
+
+[settings.model]
+adapter = "llama_cpp"
+model_path_env = "TRSQL_MODEL_PATH"
+embedding_model_path_env = "TRSQL_EMBEDDING_MODEL_PATH"
+context_length = 8192
+vram_budget_mb = 6800
+kv_cache_type = "q8_0"
+flash_attn = true
+n_gpu_layers = -1
+seed = 42

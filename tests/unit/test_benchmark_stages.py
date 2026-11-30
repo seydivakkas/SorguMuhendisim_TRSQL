@@ -168,7 +168,7 @@ def test_d0_skips_ambiguity_interception_while_d4_enables_it(
     ds_file = tmp_path / "ranking_open_domain.jsonl"
     row = {
         "id": "q_rank",
-        "question": "En yüksek oranlı bayiler hangileri?",
+        "question": "En iyi bayiler hangileri?",
         "gold_sql": "SELECT name FROM dealers",
         "db_id": "demo",
         "category": "normal",

@@ -17,7 +17,7 @@ from backend.orchestration.routing import ComplexityRouter
 from backend.policy_engine import PolicyEngine
 from backend.prompt_engine import MSCHEMA_TEMPLATE_ID, PromptBuilder
 from backend.query_planner import RuleBasedPlanner
-from backend.rag import DeterministicHashEmbedder, HybridKnowledgeRetriever
+from backend.rag import DeterministicHashEmbedder, HybridKnowledgeRetriever, ValueLinker
 from backend.result_engine import ResultBuilder
 from backend.schema_linking import HybridSchemaLinker, LexiconSchemaLinker
 from backend.semantic_layer import SemanticLayer
@@ -105,10 +105,26 @@ def build_hybrid_pipeline(
     schema = database.introspect()
     active_embedder: EmbeddingAdapter = embedder or DeterministicHashEmbedder()
     semantic = SemanticLayer(knowledge)
+    raw_samples: dict[str, tuple[object, ...]] = {}
+    value_linker: ValueLinker | None = None
+    if settings.rag.enable_value_linking:
+        sample_fn = getattr(database, "sample_values", None)
+        if callable(sample_fn):
+            raw_samples = dict(sample_fn(schema))
+        value_linker = ValueLinker()
+        if raw_samples:
+            pair_samples: dict[tuple[str, str], tuple[str, ...]] = {}
+            for qual, vals in raw_samples.items():
+                tbl, sep, col = qual.partition(".")
+                if sep:
+                    pair_samples[(tbl, col)] = tuple(str(v) for v in vals)
+            value_linker.index_schema_samples(schema, pair_samples)
     retriever = HybridKnowledgeRetriever(
         knowledge,
         embedder=active_embedder,
+        value_linker=value_linker,
         settings=settings.rag,
+        schema=schema,
     )
     stages = PipelineStages(
         parser=RuleBasedTurkishParser(
@@ -129,7 +145,10 @@ def build_hybrid_pipeline(
             semantic_layer=semantic,
         ),
         planner=RuleBasedPlanner(),
-        prompts=PromptBuilder(template_id=prompt_template_id),
+        prompts=PromptBuilder(
+            template_id=prompt_template_id,
+            sample_values=raw_samples or None,
+        ),
         generator=SQLGenerator(model),
         validator=SQLValidator(settings.validation),
         policy=PolicyEngine(settings.execution),
