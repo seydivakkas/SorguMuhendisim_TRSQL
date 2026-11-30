@@ -24,11 +24,60 @@ from backend.core.contracts import (
 from backend.knowledge_base import fold_turkish_diacritics, tr_casefold
 
 _WORD_BOUNDARY_FMT = r"(?<![0-9a-zçğıöşü_]){term}(?![0-9a-zçğıöşü_])"
+_GROUPING_CUES: tuple[str, ...] = (
+    "göre",
+    "bazında",
+    "bazlı",
+    "başına",
+    "dağılım",
+    "her bir",
+    "karşılaştır",
+    "kıyasla",
+    "sırala",
+    "listele",
+    "hangileridir",
+    "kimdir",
+)
+_COUNT_CUES: tuple[str, ...] = ("sayısı", "adedi", "kaç adet", "kaç tane")
+_TABLE_ENTITY_STEMS: dict[str, tuple[str, ...]] = {
+    "sales": ("sale", "satis", "siparis"),
+    "siparisler": ("siparis", "satis"),
+    "customers": ("customer", "musteri"),
+    "musteriler": ("musteri",),
+    "invoices": ("invoice", "fatura"),
+    "faturalar": ("fatura",),
+}
+
+
+def _entity_mentions_fit_template(question: ParsedQuestion, template: MetricTemplate) -> bool:
+    """Reject scalar template when an ENTITY mention targets another table."""
+    allowed_stems = tuple(
+        stem
+        for tbl in template.required_tables
+        for stem in _TABLE_ENTITY_STEMS.get(tbl.lower(), (tbl.lower()[:5],))
+    )
+    for mention in question.mentions:
+        if mention.kind is not MentionKind.ENTITY:
+            continue
+        stem = fold_turkish_diacritics(tr_casefold(mention.lemma or mention.text))
+        if not any(stem.startswith(prefix) for prefix in allowed_stems):
+            return False
+    return True
 
 
 def _phrase_in_text(phrase: str, text: str) -> bool:
     pattern = _WORD_BOUNDARY_FMT.format(term=re.escape(phrase))
     return re.search(pattern, text) is not None
+
+
+def _has_any_cue(question: ParsedQuestion, cues: tuple[str, ...]) -> bool:
+    q_tr = tr_casefold(question.normalized_text or question.original_text)
+    q_ascii = fold_turkish_diacritics(q_tr)
+    for cue in cues:
+        c_tr = tr_casefold(cue)
+        if _phrase_in_text(c_tr, q_tr) or _phrase_in_text(fold_turkish_diacritics(c_tr), q_ascii):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -203,6 +252,145 @@ def default_metric_templates() -> tuple[MetricTemplate, ...]:
             ),
             description="Vadesi bugünden önce olan ödenmemiş veya kısmi ödenmiş fatura bakiyesi",
         ),
+        # Turkish ERP schema templates (synthetic_data/schema/erp.sql & enterprise_knowledge.toml)
+        MetricTemplate(
+            template_id="kpi_erp_net_sales_v1",
+            metric_id="net_sales",
+            name="net satış",
+            synonyms=(
+                "net satış tutarı",
+                "net satış",
+                "net ciro",
+                "iade düşülmüş ciro",
+                "toplam ciro",
+                "hasılat",
+            ),
+            required_tables=("siparisler",),
+            required_columns=(
+                "siparisler.toplam_tutar",
+                "siparisler.iade_tutari",
+                "siparisler.durum",
+            ),
+            date_column="siparisler.siparis_tarihi",
+            sqlite_sql=(
+                "SELECT COALESCE(SUM(siparisler.toplam_tutar - siparisler.iade_tutari), 0) AS net_ciro "
+                "FROM siparisler WHERE siparisler.durum <> 'iptal'{date_filter}"
+            ),
+            postgres_sql=(
+                "SELECT COALESCE(SUM(siparisler.toplam_tutar - siparisler.iade_tutari), 0)::numeric(18, 2) "
+                "AS net_ciro FROM siparisler WHERE siparisler.durum <> 'iptal'{date_filter}"
+            ),
+            description="İptal edilmemiş ERP siparişlerinden iade tutarı düşülmüş net ciro",
+        ),
+        MetricTemplate(
+            template_id="kpi_erp_exvat_net_sales_v1",
+            metric_id="exvat_net_sales",
+            synonyms=(
+                "kdv hariç net ciro",
+                "kdv hariç net satış",
+                "vergisiz net ciro",
+            ),
+            name="KDV hariç net ciro",
+            required_tables=("siparisler",),
+            required_columns=(
+                "siparisler.toplam_tutar",
+                "siparisler.kdv_tutari",
+                "siparisler.iade_tutari",
+                "siparisler.durum",
+            ),
+            date_column="siparisler.siparis_tarihi",
+            sqlite_sql=(
+                "SELECT COALESCE(SUM("
+                "siparisler.toplam_tutar - siparisler.kdv_tutari - siparisler.iade_tutari"
+                "), 0) AS kdv_haric_net_ciro FROM siparisler WHERE siparisler.durum <> 'iptal'{date_filter}"
+            ),
+            postgres_sql=(
+                "SELECT COALESCE(SUM("
+                "siparisler.toplam_tutar - siparisler.kdv_tutari - siparisler.iade_tutari"
+                "), 0)::numeric(18, 2) AS kdv_haric_net_ciro FROM siparisler "
+                "WHERE siparisler.durum <> 'iptal'{date_filter}"
+            ),
+            description="İptal edilmemiş ERP siparişlerinde KDV ve iade düşülmüş net ciro",
+        ),
+        MetricTemplate(
+            template_id="kpi_erp_return_rate_v1",
+            metric_id="return_rate",
+            name="iade oranı",
+            synonyms=("iade oranı", "iade yüzdesi", "geri dönüş oranı"),
+            required_tables=("siparisler",),
+            required_columns=(
+                "siparisler.toplam_tutar",
+                "siparisler.iade_tutari",
+                "siparisler.durum",
+            ),
+            date_column="siparisler.siparis_tarihi",
+            sqlite_sql=(
+                "SELECT ROUND(CASE WHEN COALESCE(SUM(siparisler.toplam_tutar), 0) = 0 THEN 0.0 "
+                "ELSE CAST(SUM(siparisler.iade_tutari) AS REAL) * 100.0 / SUM(siparisler.toplam_tutar) "
+                "END, 2) AS iade_orani FROM siparisler WHERE siparisler.durum <> 'iptal'{date_filter}"
+            ),
+            postgres_sql=(
+                "SELECT ROUND(CASE WHEN COALESCE(SUM(siparisler.toplam_tutar), 0) = 0 THEN 0 "
+                "ELSE SUM(siparisler.iade_tutari)::numeric * 100.0 / NULLIF(SUM(siparisler.toplam_tutar), 0) "
+                "END, 2) AS iade_orani FROM siparisler WHERE siparisler.durum <> 'iptal'{date_filter}"
+            ),
+            description="İptal edilmemiş ERP siparişlerinde iade tutarının toplam satışa yüzdesi",
+        ),
+        MetricTemplate(
+            template_id="kpi_erp_active_customers_v1",
+            metric_id="active_customers",
+            name="aktif müşteri",
+            synonyms=("aktif müşteri sayısı", "aktif müşteriler", "aktif müşteri", "etkin müşteri"),
+            required_tables=("musteriler",),
+            required_columns=("musteriler.musteri_id", "musteriler.son_alisveris_tarihi", "musteriler.aktif"),
+            rolling_days=90,
+            uses_today=True,
+            sqlite_sql=(
+                "SELECT COUNT(DISTINCT musteriler.musteri_id) AS aktif_musteri_sayisi "
+                "FROM musteriler WHERE musteriler.aktif = 1 "
+                "AND musteriler.son_alisveris_tarihi >= {cutoff_expr}"
+            ),
+            postgres_sql=(
+                "SELECT COUNT(DISTINCT musteriler.musteri_id) AS aktif_musteri_sayisi "
+                "FROM musteriler WHERE musteriler.aktif IS TRUE "
+                "AND musteriler.son_alisveris_tarihi >= {cutoff_expr}"
+            ),
+            description="Son 90 günde alışveriş yapan aktif ERP müşteri sayısı",
+        ),
+        MetricTemplate(
+            template_id="kpi_erp_overdue_debt_v1",
+            metric_id="overdue_debt",
+            name="vadesi geçmiş borç",
+            synonyms=(
+                "vadesi geçmiş cari borç",
+                "vadesi geçmiş borç",
+                "vadesi dolmuş borç",
+                "gecikmiş cari borç",
+                "gecikmiş borç",
+                "vadesi geçmiş alacak",
+            ),
+            required_tables=("faturalar",),
+            required_columns=(
+                "faturalar.genel_toplam",
+                "faturalar.odenen_tutar",
+                "faturalar.vade_tarihi",
+                "faturalar.durum",
+            ),
+            uses_today=True,
+            sqlite_sql=(
+                "SELECT COALESCE(SUM(faturalar.genel_toplam - faturalar.odenen_tutar), 0) "
+                "AS vadesi_gecmis_borc FROM faturalar WHERE faturalar.durum <> 'iptal' "
+                "AND faturalar.vade_tarihi < {today_expr} "
+                "AND (faturalar.genel_toplam - faturalar.odenen_tutar) > 0"
+            ),
+            postgres_sql=(
+                "SELECT COALESCE(SUM(faturalar.genel_toplam - faturalar.odenen_tutar), 0)::numeric(18, 2) "
+                "AS vadesi_gecmis_borc FROM faturalar WHERE faturalar.durum <> 'iptal' "
+                "AND faturalar.vade_tarihi < {today_expr} "
+                "AND (faturalar.genel_toplam - faturalar.odenen_tutar) > 0"
+            ),
+            description="Vadesi bugünden önce olan ödenmemiş veya kısmi ödenmiş ERP fatura bakiyesi",
+        ),
     )
 
 
@@ -362,10 +550,18 @@ class MetricTemplateRegistry:
             return None
         if any(m.kind in (MentionKind.LOCATION, MentionKind.VALUE) for m in question.mentions):
             return None
+        if _has_any_cue(question, _GROUPING_CUES):
+            return None
+
+        has_count_cue = _has_any_cue(question, _COUNT_CUES)
 
         best_match: tuple[int, TemplateMatch] | None = None
         for template in self._templates.values():
             if not template.approved:
+                continue
+            if has_count_cue and template.metric_id != "active_customers":
+                continue
+            if not _entity_mentions_fit_template(question, template):
                 continue
             matched_term = self._matched_term(template, question)
             if matched_term is None:

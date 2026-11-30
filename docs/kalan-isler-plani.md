@@ -631,13 +631,13 @@ ayrımını ekle (E-15). Tamamlanan görevleri bu dosyada `[x]` yap.
 - [x] T-08 Model manifest doğrulama
 - [x] T-09 GGUF indirme + SHA + GPU duman testi + VRAM
 - [x] T-10 Veri kümeleri
-- [ ] T-11 Yerel PG + canlı entegrasyon testleri
+- [x] T-11 Yerel PG + canlı entegrasyon testleri
 - [x] T-12 CI PostgreSQL işi
 - [x] T-13 D0/D1
 - [x] T-14 D2–D4
 - [x] T-15 D5–D6 ([rapor](../experiments/reports/d5-d6.md))
 - [x] T-16 D7 kararı — `uygulanmadı` ([hata analizi](../experiments/reports/d7-error-analysis.md))
-- [ ] T-17 D8 + ana rapor
+- [x] T-17 D8 + ana rapor ([rapor](../experiments/reports/ablation-summary.md))
 - [ ] T-18 AR-09 ADR'leri
 - [x] T-19 OIDC/LDAP
 - [x] T-20 Çevrimdışı e2e + kabul senaryoları

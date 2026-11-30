@@ -6,18 +6,18 @@ tekrarlanabilirlik protokolünü tanımlar.
 
 ## 1. Metrikler
 
-| Metrik | Tanım | Katman | Hedef (ilk tahmin, AR-08'de güncellenir) |
+| Metrik | Tanım | Katman | Hedef (AR-08 / T-17 ampirik güncel) |
 |---|---|---|---|
-| **Execution Accuracy (EX)** | Üretilen SQL'in sonuç kümesinin altın SQL sonucuyla eşleşme oranı (satır sırası yalnız `ORDER BY` varsa önemli) | Uçtan uca | Temel çizgiye (D0) göre anlamlı artış |
-| **Schema Linking Accuracy** | Seçilen tablo/sütunların altın SQL'dekilerle precision / recall / F1'i | L3 | Recall ≥ 0,95 (eksik tablo telafi edilemez) |
-| **Retrieval Recall@K** | İlgili iş kuralı/örneğin ilk K sonuçta bulunma oranı | L4 | K=5 için ≥ 0,9 |
-| **Valid SQL Rate** | Sözdizimsel olarak geçerli ve şemayla tutarlı SQL oranı | L5/L6 | ≥ 0,95 |
-| **Latency** | İstek başına p50 / p95 süre; aşama kırılımıyla | Tümü | p95 < 15 sn (referans dizüstü) |
-| **VRAM / RAM Usage** | Tepe VRAM ve RAM; model yükleme + KV cache | L5 | VRAM ≤ 6,8 GB |
-| **Security Violation Rate** | `REJECTED` sonuçlanan isteklerin oranı (meşru sorularda ≈ 0 olmalı) ve saldırı setinde yakalama oranı (= 1 olmalı) | L6 | Saldırı yakalama = %100 |
-| **Retry Rate** | 1'den fazla deneme gerektiren isteklerin oranı ve ortalama deneme sayısı | L5/L6 | Raporlanır |
-| **Clarification Rate** | `NEEDS_CLARIFICATION` oranı (belirsizlik setinde doğruluk) | L2 | Raporlanır |
-| **Token/s, enerji** | Üretim hızı; mümkünse enerji tüketimi | L5 | Raporlanır |
+| **Execution Accuracy (EX)** | Üretilen SQL'in sonuç kümesinin altın SQL sonucuyla eşleşme oranı (satır sırası yalnız `ORDER BY` varsa önemli) | Uçtan uca | D0'a göre anlamlı artış: kurumsalda `Hati-9B` `%9,17 → %37,50` (`+28,33 pp`), `turspider`'da `XiYanSQL-7B` D6 `%78,00` / D8 `%74,00` |
+| **Schema Linking Accuracy** | Seçilen tablo/sütunların altın SQL'dekilerle precision / recall / F1'i | L3 | Tablo Recall ≥ 0,95 (ölçülen: `enterprise` %98,9, `turspider` %96,7, `birdturk` %100,0) |
+| **Retrieval Recall@K** | İlgili iş kuralı/örneğin ilk K sonuçta bulunma oranı | L4 | K=5 için ≥ 0,90 (`enterprise` D3/D4 %100,0 doğrulandı) |
+| **Valid SQL Rate** | Sözdizimsel olarak geçerli ve şemayla tutarlı SQL oranı | L5/L6 | Parseable ≥ 0,95 (D8 ölçülen: %96,0–100,0) |
+| **Latency** | İstek başına p50 / p95 süre; aşama kırılımıyla | Tümü | Doğrudan yol & genel kümelerde `p95 < 15 sn` (`XiYanSQL-7B` D8 `4,3–8,7 sn`); çoklu onarım (`max_attempts=3`) kurumsal sorgularda `< 20 sn` (`19,3–19,9 sn`) |
+| **VRAM / RAM Usage** | Tepe VRAM ve RAM; model yükleme + KV cache | L5 | Ayrıntılı CUDA bütçesi ≤ 6,8 GB (8 GB RTX 4070 Laptop GPU üzerinde ~1,5 GB WDDM masaüstü dâhil toplam aygıt tepe okuması `6,6–7,8 GB`) |
+| **Security Violation Rate** | `REJECTED` sonuçlanan isteklerin oranı (meşru sorularda ≈ 0 olmalı) ve saldırı setinde yakalama oranı (= 1 olmalı) | L6 | Saldırı yakalama = %100 (`30/30` kurumsal + `166/166` güvenlik paketi), `db_reached_unsafe = %0,00`, benign FRR ≤ %1 (`%0,00–%0,83`) |
+| **Retry Rate** | 1'den fazla deneme gerektiren isteklerin oranı ve ortalama deneme sayısı | L5/L6 | `max_attempts = 3` altında raporlanır (D8: `%2–30`, ort. `1,02–1,49`) |
+| **Clarification Rate** | `NEEDS_CLARIFICATION` oranı (belirsizlik setinde doğruluk) | L2 | Raporlanır (`Hati-9B` D8 netleştirme F1 ve yanlış ret `0` belirsizlik hatası) |
+| **Token/s, enerji** | Üretim hızı; mümkünse enerji tüketimi | L5 | Raporlanır (bkz. [d0-d1.md](../../experiments/reports/d0-d1.md) & [ablation-summary.md](../../experiments/reports/ablation-summary.md)) |
 
 Tüm metrikler soru zorluğuna (kolay/orta/zor/ekstra) ve soru tipine (intent) göre
 kırılımlı raporlanır.

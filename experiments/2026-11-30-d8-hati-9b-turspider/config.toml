@@ -1,0 +1,61 @@
+[experiment]
+name = "2026-11-30-d8-hati-9b-turspider"
+stage = "D8"
+dataset = "turspider"
+dataset_path = "datasets/external/turspider/dev.json"
+split = "dev"
+allow_dirty = false
+seed = 42
+template_id = "mschema_v1"
+quantization = "Q4_K_M"
+max_examples = 50
+description = "T-17 D8: Hati-Glint-SQL-9B-v1 (Q4_K_M) — Tam Hibrit Sistem (t=0.5, v_t=0.7, vote=1, attempts=3, KPI=False) — turspider"
+
+[database]
+dialect = "sqlite"
+db_dir = "datasets/external/turspider/databases"
+
+[stage_overrides]
+vote_candidates = 1
+max_attempts = 3
+use_kpi_templates = true
+grammar_constrained = false
+
+[auth]
+user_id = "eval-runner"
+tenant_id = "benchmark"
+roles = ["analyst"]
+denied_columns = []
+max_rows = 1000
+
+[settings]
+offline = true
+
+[settings.retry]
+max_attempts = 3
+
+[settings.execution]
+timeout_ms = 5000
+max_rows = 1000
+
+[settings.validation]
+max_joins = 6
+fail_closed_input_guard = true
+
+[settings.routing]
+enabled = true
+thinking_threshold = 0.5
+vote_candidates = 1
+vote_threshold = 0.7
+grammar_constrained = false
+
+[settings.model]
+adapter = "llama_cpp"
+model_path_env = "TRSQL_MODEL_PATH"
+embedding_model_path_env = "TRSQL_EMBEDDING_MODEL_PATH"
+context_length = 5120
+vram_budget_mb = 6800
+kv_cache_type = "q8_0"
+flash_attn = true
+n_gpu_layers = -1
+seed = 42
