@@ -326,3 +326,98 @@ def test_custom_template_validation_and_unapproved_exclusion() -> None:
     )
     registry = MetricTemplateRegistry([draft])
     assert registry.match(_pq("taslak metrik nedir?"), LinkedSchema(tables=("sales",))) is None
+
+
+def test_turkish_erp_kpi_templates_and_cross_entity_guards() -> None:
+    erp_schema = SchemaSnapshot(
+        dialect=Dialect.SQLITE,
+        tables=(
+            TableInfo(
+                name="siparisler",
+                columns=(
+                    ColumnInfo(name="siparis_id", data_type="INTEGER", is_primary_key=True),
+                    ColumnInfo(name="siparis_tarihi", data_type="TEXT"),
+                    ColumnInfo(name="durum", data_type="TEXT"),
+                    ColumnInfo(name="toplam_tutar", data_type="REAL"),
+                    ColumnInfo(name="kdv_tutari", data_type="REAL"),
+                    ColumnInfo(name="iade_tutari", data_type="REAL"),
+                ),
+            ),
+            TableInfo(
+                name="musteriler",
+                columns=(
+                    ColumnInfo(name="musteri_id", data_type="INTEGER", is_primary_key=True),
+                    ColumnInfo(name="son_alisveris_tarihi", data_type="TEXT"),
+                    ColumnInfo(name="aktif", data_type="INTEGER"),
+                ),
+            ),
+            TableInfo(
+                name="faturalar",
+                columns=(
+                    ColumnInfo(name="fatura_id", data_type="INTEGER", is_primary_key=True),
+                    ColumnInfo(name="genel_toplam", data_type="REAL"),
+                    ColumnInfo(name="odenen_tutar", data_type="REAL"),
+                    ColumnInfo(name="vade_tarihi", data_type="TEXT"),
+                    ColumnInfo(name="durum", data_type="TEXT"),
+                ),
+            ),
+        ),
+    )
+    registry = MetricTemplateRegistry()
+    linked = LinkedSchema(tables=("siparisler", "musteriler", "faturalar"))
+    today = date(2026, 11, 28)
+
+    # Scalar ERP KPI with own-entity mention + temporal window matches cleanly
+    m_exvat = registry.match(
+        _pq(
+            "2026 yılında geçerli siparişler üzerinden toplam KDV hariç net ciro nedir?",
+            mentions=(
+                Mention(text="siparişler", lemma="sipariş", kind=MentionKind.ENTITY),
+                Mention(text="net ciro", lemma="net ciro", kind=MentionKind.METRIC),
+            ),
+            temporal=(
+                TemporalExpression(
+                    text="2026 yılında",
+                    start=date(2026, 1, 1),
+                    end=date(2027, 1, 1),
+                ),
+            ),
+        ),
+        linked,
+        dialect=Dialect.SQLITE,
+        schema=erp_schema,
+        today=today,
+    )
+    assert m_exvat is not None
+    assert m_exvat.template_id == "kpi_erp_exvat_net_sales_v1"
+    assert "siparisler.toplam_tutar - siparisler.kdv_tutari - siparisler.iade_tutari" in m_exvat.sql
+
+    # Cross-entity join query must NOT be hijacked by scalar template
+    assert (
+        registry.match(
+            _pq(
+                "Aktif müşterilerin siparişlerinin KDV hariç net cirosu nedir?",
+                mentions=(
+                    Mention(text="müşterilerin", lemma="müşteri", kind=MentionKind.ENTITY),
+                    Mention(text="siparişlerinin", lemma="sipariş", kind=MentionKind.ENTITY),
+                ),
+            ),
+            linked,
+            dialect=Dialect.SQLITE,
+            schema=erp_schema,
+            today=today,
+        )
+        is None
+    )
+
+    # Grouped / multi-metric count+amount queries must NOT be hijacked
+    assert registry.match(_pq("Bölgelere göre KDV hariç net ciro nedir?"), linked, schema=erp_schema) is None
+    assert (
+        registry.match(
+            _pq("Toplam vadesi geçmiş fatura sayısı ve ödenmemiş bakiye tutarı kaç TL'dir?"),
+            linked,
+            schema=erp_schema,
+            today=today,
+        )
+        is None
+    )

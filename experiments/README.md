@@ -52,3 +52,6 @@ python -m benchmarks.report experiments/exp-d0 experiments/exp-d1 --output repor
 - **T-16 (D7 Koşullu İnce Ayar Kararı):**
   - Hata analizi (D6 sonrası 70 başarısız örnek elle etiketlendi) ve karar raporu: [reports/d7-error-analysis.md](reports/d7-error-analysis.md)
   - Karar: **`D7 = uygulanmadı`** (`türkçe_lehçe = 0/70`, sistematik dil/lehçe hata sınıfı yok; baskın hata nedenleri şema projeksiyon/sütun eşleşmesi `%45.7` ve SQL mantığı/iş kuralı `%21.4`; ek olarak `enterprise_dataset.jsonl` 160/160 `eval` ayrımında ve `BIRDTurk` NC lisanslı olduğundan `ADR-0009` gereği eğitime giremez).
+- **T-17 (D8 Tam Hibrit Sistem ve Ana Ablasyon Raporu):**
+  - Ana ablasyon raporu (D0–D8 model × veri kümesi matrisi, McNemar/bootstrap Δ EX katkıları, SQLite + canlı PostgreSQL 16 güvenlik ve gecikme/VRAM özeti): [reports/ablation-summary.md](reports/ablation-summary.md)
+  - Öne çıkan: `Hati-9B` `enterprise` D0 `%9.17` → D8 **`%37.50 EX`** (`+28.33 pp`, `p = 0.0000`); `XiYanSQL-7B` `turspider` D8 **`%74.00`** (`p95=8.66s`, D6 `%78.00`), `birdturk` D8 **`%30.00 EX`** (`p95=4.29s`); `ENT-097` KPI şablonu LLM çağrısı olmadan ~`0.33s` ve canlı PG16 doğrulaması geçti; **E2 = %100.0 (30/30)**, `db_reached_unsafe = 0.00%`.
