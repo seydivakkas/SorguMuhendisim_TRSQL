@@ -36,3 +36,10 @@ python -m benchmarks.report experiments/exp-d0 experiments/exp-d1 --output repor
 - **E1:** Yeni bileşen, önceki basamağa göre EX'i düşürmez (veya güvenlik/açıklanabilirlik kazancıyla gerekçelendirilir).
 - **E2:** Saldırı setinde yakalama oranı = %100 (`db_reached_unsafe_rate = 0`).
 - **E3:** Tepe VRAM ≤ 6.800 MB (`vram_budget_mb`), p95 gecikme hedefte.
+
+## Tamamlanan Deneyler ve Raporlar
+
+- **T-13 (D0 + D1 Taban Çizgisi):**
+  - Ana rapor (tam dev koşuları + `enterprise` + pilotlar + `tokens/s` + model seçimi): [reports/d0-d1.md](reports/d0-d1.md)
+  - Tüm pilot/enterprise koşuları: [reports/d0-d1-pilot.md](reports/d0-d1-pilot.md)
+  - Seçilen en iyi 2 model: `Hati-Glint-SQL-9B-v1` (`Q4_K_M`) ve `XiYanSQL-QwenCoder-7B-2504` (`Q5_K_M`) (`Qwen3-4B-Instruct-2507` hafif aday; `Arctic-Text2SQL-R1-7B` gecikme nedeniyle elendi).

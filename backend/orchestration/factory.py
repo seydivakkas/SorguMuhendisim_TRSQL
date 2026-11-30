@@ -37,6 +37,7 @@ def build_default_pipeline(
     locations: frozenset[str],
     audit_sink: AuditSink,
     prompt_template_id: str | None = None,
+    enable_ambiguity: bool = True,
     today: Callable[[], date] | None = None,
 ) -> Pipeline:
     """Wire the baseline implementation of every stage (backward-compatible).
@@ -45,7 +46,12 @@ def build_default_pipeline(
     model) means passing another object that satisfies the same port.
     """
     stages = PipelineStages(
-        parser=RuleBasedTurkishParser(nlp_lexicon, locations, today=today or date.today),
+        parser=RuleBasedTurkishParser(
+            nlp_lexicon,
+            locations,
+            today=today or date.today,
+            enable_ambiguity=enable_ambiguity,
+        ),
         linker=LexiconSchemaLinker(schema_lexicon),
         knowledge=KnowledgeAssembler(knowledge),
         planner=RuleBasedPlanner(),
@@ -80,6 +86,7 @@ def build_hybrid_pipeline(
     embedder: EmbeddingAdapter | None = None,
     prompt_template_id: str = MSCHEMA_TEMPLATE_ID,
     use_zemberek: bool = False,
+    enable_ambiguity: bool = True,
     bidirectional_linking: bool = True,
     use_kpi_templates: bool = True,
     metrics: MetricsCollector | None = None,
@@ -109,6 +116,7 @@ def build_hybrid_pipeline(
             locations,
             today=today or date.today,
             use_zemberek=use_zemberek,
+            enable_ambiguity=enable_ambiguity,
         ),
         linker=HybridSchemaLinker(
             schema_lexicon,

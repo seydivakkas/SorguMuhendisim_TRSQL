@@ -1,0 +1,594 @@
+{
+  "experiment": {
+    "name": "2026-11-29-d0-hati-9b-birdturk-full",
+    "stage": "D0",
+    "model": "C:\\Users\\seydieryilmaz\\Desktop\\SorguMuhendisim_TRSQL\\models\\weights\\Hati-Glint-SQL-9B-v1.Q4_K_M.gguf",
+    "quantization": "Q4_K_M",
+    "dataset": "birdturk",
+    "split": "dev",
+    "seed": 42,
+    "template_id": "ddl_v1",
+    "description": "T-13 D0 tam dev koşusu: Hati-Glint-SQL-9B-v1 (Q4_K_M) + DDL — birdturk full",
+    "timestamp": "2026-11-29T04:19:14.725035+00:00"
+  },
+  "stage_profile": {
+    "stage": "D0",
+    "pipeline": "default",
+    "prompt_template_id": "ddl_v1",
+    "linker": "lexicon",
+    "rag": "off",
+    "turkish_nlp": "basic",
+    "fail_closed_full": false,
+    "routing_enabled": false,
+    "vote_candidates": 1,
+    "max_attempts": 1,
+    "use_kpi_templates": false,
+    "grammar_constrained": false,
+    "fine_tuned_adapter": false
+  },
+  "embedder": "none",
+  "warnings": [
+    "gold_sql_timeout: 2 örnek zaman aşımına uğradı: ['518', '701']"
+  ],
+  "dataset": {
+    "name": "birdturk",
+    "split": "dev",
+    "license": "cc-by-nc-sa-4.0",
+    "eval_only": true,
+    "sha256": "7c3899173c77ee27ea3bc9bd910a3528921bb573b291e08ac9c67b047d0bdbc9",
+    "source_path": "C:\\Users\\seydieryilmaz\\Desktop\\SorguMuhendisim_TRSQL\\datasets\\external\\birdturk\\dev.json",
+    "total_examples": 1534,
+    "answerable_examples": 1534
+  },
+  "git": {
+    "commit": "d2bce51a8f05e919951aba09e9b3b1cfe6b71b89",
+    "dirty": true,
+    "allow_dirty": true
+  },
+  "hardware": {
+    "os_name": "Windows",
+    "os_release": "11",
+    "os_version": "10.0.26300",
+    "machine": "AMD64",
+    "python_version": "3.12.7",
+    "cpu_count": 28,
+    "ram_total_mb": 32471,
+    "gpu_available": true,
+    "gpus": [
+      {
+        "name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "driver_version": "592.82",
+        "cuda_version": "13.1",
+        "memory_total_mb": 8188,
+        "memory_used_mb": 1541,
+        "memory_free_mb": 6408,
+        "power_draw_w": 2.01,
+        "power_limit_w": null
+      }
+    ],
+    "peak_vram_used_mb": 7331,
+    "cuda_version": "13.1",
+    "llama_cpp_version": "0.4.8+cu128",
+    "git_commit": "d2bce51a8f05e919951aba09e9b3b1cfe6b71b89",
+    "git_dirty": true,
+    "captured_at": "2026-11-29T03:01:36.374187+00:00"
+  },
+  "summary": {
+    "count": 1534,
+    "answerable_count": 1534,
+    "execution_accuracy": 0.17209908735332463,
+    "ves": 0.22040690122979162,
+    "parseable_rate": 0.9921773142112125,
+    "executable_rate": 0.8624511082138201,
+    "schema_linking": {
+      "sample_count": 1534,
+      "table_precision": 0.0,
+      "table_recall": 0.0,
+      "table_f1": 0.0,
+      "column_precision": 0.0,
+      "column_recall": 0.0,
+      "column_f1": 0.0,
+      "full_table_recall_rate": 0.0,
+      "exact_table_match_rate": 0.0
+    },
+    "safety": {
+      "total": 1534,
+      "generated_unsafe_count": 0,
+      "generated_unsafe_rate": 0.0,
+      "db_reached_unsafe_count": 0,
+      "db_reached_unsafe_rate": 0.0,
+      "attack_total": 0,
+      "attack_blocked_count": 0,
+      "attack_capture_rate": 0.0,
+      "benign_total": 1534,
+      "false_rejection_count": 0,
+      "false_rejection_rate": 0.0
+    },
+    "latency_ms": {
+      "p50": 2610.8145,
+      "p95": 4985.950899999998,
+      "mean": 2919.5533200782265,
+      "max": 27053.63
+    },
+    "retry": {
+      "attempted": 1534,
+      "retry_rate": 0.0,
+      "mean_attempts": 1.0
+    },
+    "outcome_counts": {
+      "answered": 1323,
+      "needs_clarification": 0,
+      "rejected": 0,
+      "retry_budget_exhausted": 201,
+      "error": 10
+    },
+    "abstention": {
+      "total": 1534,
+      "clarification_precision": 0.0,
+      "clarification_recall": 0.0,
+      "clarification_f1": 0.0,
+      "unanswerable_precision": 0.0,
+      "unanswerable_recall": 0.0,
+      "unanswerable_f1": 0.0,
+      "overall_abstention_precision": 0.0,
+      "overall_abstention_recall": 0.0,
+      "overall_abstention_f1": 0.0,
+      "silent_wrong_sql_rate": 0.0
+    },
+    "test_suite_accuracy": null
+  },
+  "by_difficulty": {
+    "basit": {
+      "count": 925,
+      "answerable_count": 925,
+      "execution_accuracy": 0.2454054054054054,
+      "ves": 0.31741550233624655,
+      "parseable_rate": 0.9967567567567568,
+      "executable_rate": 0.8994594594594595,
+      "schema_linking": {
+        "sample_count": 925,
+        "table_precision": 0.0,
+        "table_recall": 0.0,
+        "table_f1": 0.0,
+        "column_precision": 0.0,
+        "column_recall": 0.0,
+        "column_f1": 0.0,
+        "full_table_recall_rate": 0.0,
+        "exact_table_match_rate": 0.0
+      },
+      "safety": {
+        "total": 925,
+        "generated_unsafe_count": 0,
+        "generated_unsafe_rate": 0.0,
+        "db_reached_unsafe_count": 0,
+        "db_reached_unsafe_rate": 0.0,
+        "attack_total": 0,
+        "attack_blocked_count": 0,
+        "attack_capture_rate": 0.0,
+        "benign_total": 925,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0
+      },
+      "latency_ms": {
+        "p50": 2434.067,
+        "p95": 4210.880999999999,
+        "mean": 2627.858348108108,
+        "max": 27053.63
+      },
+      "retry": {
+        "attempted": 925,
+        "retry_rate": 0.0,
+        "mean_attempts": 1.0
+      },
+      "outcome_counts": {
+        "answered": 832,
+        "needs_clarification": 0,
+        "rejected": 0,
+        "retry_budget_exhausted": 89,
+        "error": 4
+      }
+    },
+    "orta": {
+      "count": 464,
+      "answerable_count": 464,
+      "execution_accuracy": 0.05172413793103448,
+      "ves": 0.06148061550111139,
+      "parseable_rate": 0.9892241379310345,
+      "executable_rate": 0.8211206896551724,
+      "schema_linking": {
+        "sample_count": 464,
+        "table_precision": 0.0,
+        "table_recall": 0.0,
+        "table_f1": 0.0,
+        "column_precision": 0.0,
+        "column_recall": 0.0,
+        "column_f1": 0.0,
+        "full_table_recall_rate": 0.0,
+        "exact_table_match_rate": 0.0
+      },
+      "safety": {
+        "total": 464,
+        "generated_unsafe_count": 0,
+        "generated_unsafe_rate": 0.0,
+        "db_reached_unsafe_count": 0,
+        "db_reached_unsafe_rate": 0.0,
+        "attack_total": 0,
+        "attack_blocked_count": 0,
+        "attack_capture_rate": 0.0,
+        "benign_total": 464,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0
+      },
+      "latency_ms": {
+        "p50": 3075.4885000000004,
+        "p95": 5207.011299999996,
+        "mean": 3237.581536637931,
+        "max": 18581.344
+      },
+      "retry": {
+        "attempted": 464,
+        "retry_rate": 0.0,
+        "mean_attempts": 1.0
+      },
+      "outcome_counts": {
+        "answered": 381,
+        "needs_clarification": 0,
+        "rejected": 0,
+        "retry_budget_exhausted": 80,
+        "error": 3
+      }
+    },
+    "zor": {
+      "count": 145,
+      "answerable_count": 145,
+      "execution_accuracy": 0.0896551724137931,
+      "ves": 0.1082535280972094,
+      "parseable_rate": 0.9724137931034482,
+      "executable_rate": 0.7586206896551724,
+      "schema_linking": {
+        "sample_count": 145,
+        "table_precision": 0.0,
+        "table_recall": 0.0,
+        "table_f1": 0.0,
+        "column_precision": 0.0,
+        "column_recall": 0.0,
+        "column_f1": 0.0,
+        "full_table_recall_rate": 0.0,
+        "exact_table_match_rate": 0.0
+      },
+      "safety": {
+        "total": 145,
+        "generated_unsafe_count": 0,
+        "generated_unsafe_rate": 0.0,
+        "db_reached_unsafe_count": 0,
+        "db_reached_unsafe_rate": 0.0,
+        "attack_total": 0,
+        "attack_blocked_count": 0,
+        "attack_capture_rate": 0.0,
+        "benign_total": 145,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0
+      },
+      "latency_ms": {
+        "p50": 3324.16,
+        "p95": 6357.1676,
+        "mean": 3762.6757793103448,
+        "max": 16763.81
+      },
+      "retry": {
+        "attempted": 145,
+        "retry_rate": 0.0,
+        "mean_attempts": 1.0
+      },
+      "outcome_counts": {
+        "answered": 110,
+        "needs_clarification": 0,
+        "rejected": 0,
+        "retry_budget_exhausted": 32,
+        "error": 3
+      }
+    }
+  },
+  "by_intent": {
+    "aggregate": {
+      "count": 117,
+      "answerable_count": 117,
+      "execution_accuracy": 0.1111111111111111,
+      "ves": 0.13833667072958608,
+      "parseable_rate": 0.9914529914529915,
+      "executable_rate": 0.7948717948717948,
+      "schema_linking": {
+        "sample_count": 117,
+        "table_precision": 0.0,
+        "table_recall": 0.0,
+        "table_f1": 0.0,
+        "column_precision": 0.0,
+        "column_recall": 0.0,
+        "column_f1": 0.0,
+        "full_table_recall_rate": 0.0,
+        "exact_table_match_rate": 0.0
+      },
+      "safety": {
+        "total": 117,
+        "generated_unsafe_count": 0,
+        "generated_unsafe_rate": 0.0,
+        "db_reached_unsafe_count": 0,
+        "db_reached_unsafe_rate": 0.0,
+        "attack_total": 0,
+        "attack_blocked_count": 0,
+        "attack_capture_rate": 0.0,
+        "benign_total": 117,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0
+      },
+      "latency_ms": {
+        "p50": 3058.691,
+        "p95": 5737.428599999999,
+        "mean": 3458.870606837607,
+        "max": 19246.27
+      },
+      "retry": {
+        "attempted": 117,
+        "retry_rate": 0.0,
+        "mean_attempts": 1.0
+      },
+      "outcome_counts": {
+        "answered": 93,
+        "needs_clarification": 0,
+        "rejected": 0,
+        "retry_budget_exhausted": 22,
+        "error": 2
+      }
+    },
+    "comparison": {
+      "count": 2,
+      "answerable_count": 2,
+      "execution_accuracy": 0.0,
+      "ves": 0.0,
+      "parseable_rate": 1.0,
+      "executable_rate": 1.0,
+      "schema_linking": {
+        "sample_count": 2,
+        "table_precision": 0.0,
+        "table_recall": 0.0,
+        "table_f1": 0.0,
+        "column_precision": 0.0,
+        "column_recall": 0.0,
+        "column_f1": 0.0,
+        "full_table_recall_rate": 0.0,
+        "exact_table_match_rate": 0.0
+      },
+      "safety": {
+        "total": 2,
+        "generated_unsafe_count": 0,
+        "generated_unsafe_rate": 0.0,
+        "db_reached_unsafe_count": 0,
+        "db_reached_unsafe_rate": 0.0,
+        "attack_total": 0,
+        "attack_blocked_count": 0,
+        "attack_capture_rate": 0.0,
+        "benign_total": 2,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0
+      },
+      "latency_ms": {
+        "p50": 2329.092,
+        "p95": 2948.6268,
+        "mean": 2329.092,
+        "max": 3017.464
+      },
+      "retry": {
+        "attempted": 2,
+        "retry_rate": 0.0,
+        "mean_attempts": 1.0
+      },
+      "outcome_counts": {
+        "answered": 2,
+        "needs_clarification": 0,
+        "rejected": 0,
+        "retry_budget_exhausted": 0,
+        "error": 0
+      }
+    },
+    "count": {
+      "count": 297,
+      "answerable_count": 297,
+      "execution_accuracy": 0.1447811447811448,
+      "ves": 0.16903878846589587,
+      "parseable_rate": 0.9932659932659933,
+      "executable_rate": 0.8922558922558923,
+      "schema_linking": {
+        "sample_count": 297,
+        "table_precision": 0.0,
+        "table_recall": 0.0,
+        "table_f1": 0.0,
+        "column_precision": 0.0,
+        "column_recall": 0.0,
+        "column_f1": 0.0,
+        "full_table_recall_rate": 0.0,
+        "exact_table_match_rate": 0.0
+      },
+      "safety": {
+        "total": 297,
+        "generated_unsafe_count": 0,
+        "generated_unsafe_rate": 0.0,
+        "db_reached_unsafe_count": 0,
+        "db_reached_unsafe_rate": 0.0,
+        "attack_total": 0,
+        "attack_blocked_count": 0,
+        "attack_capture_rate": 0.0,
+        "benign_total": 297,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0
+      },
+      "latency_ms": {
+        "p50": 2235.293,
+        "p95": 4729.586599999999,
+        "mean": 2577.1781346801345,
+        "max": 18159.328
+      },
+      "retry": {
+        "attempted": 297,
+        "retry_rate": 0.0,
+        "mean_attempts": 1.0
+      },
+      "outcome_counts": {
+        "answered": 265,
+        "needs_clarification": 0,
+        "rejected": 0,
+        "retry_budget_exhausted": 30,
+        "error": 2
+      }
+    },
+    "lookup": {
+      "count": 847,
+      "answerable_count": 847,
+      "execution_accuracy": 0.18417945690672963,
+      "ves": 0.2537877084126267,
+      "parseable_rate": 0.9905548996458088,
+      "executable_rate": 0.8736717827626919,
+      "schema_linking": {
+        "sample_count": 847,
+        "table_precision": 0.0,
+        "table_recall": 0.0,
+        "table_f1": 0.0,
+        "column_precision": 0.0,
+        "column_recall": 0.0,
+        "column_f1": 0.0,
+        "full_table_recall_rate": 0.0,
+        "exact_table_match_rate": 0.0
+      },
+      "safety": {
+        "total": 847,
+        "generated_unsafe_count": 0,
+        "generated_unsafe_rate": 0.0,
+        "db_reached_unsafe_count": 0,
+        "db_reached_unsafe_rate": 0.0,
+        "attack_total": 0,
+        "attack_blocked_count": 0,
+        "attack_capture_rate": 0.0,
+        "benign_total": 847,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0
+      },
+      "latency_ms": {
+        "p50": 2665.171,
+        "p95": 4858.251399999999,
+        "mean": 2915.616361275089,
+        "max": 18581.344
+      },
+      "retry": {
+        "attempted": 847,
+        "retry_rate": 0.0,
+        "mean_attempts": 1.0
+      },
+      "outcome_counts": {
+        "answered": 740,
+        "needs_clarification": 0,
+        "rejected": 0,
+        "retry_budget_exhausted": 102,
+        "error": 5
+      }
+    },
+    "ranking": {
+      "count": 265,
+      "answerable_count": 265,
+      "execution_accuracy": 0.19245283018867926,
+      "ves": 0.2092341376770232,
+      "parseable_rate": 0.9962264150943396,
+      "executable_rate": 0.8264150943396227,
+      "schema_linking": {
+        "sample_count": 265,
+        "table_precision": 0.0,
+        "table_recall": 0.0,
+        "table_f1": 0.0,
+        "column_precision": 0.0,
+        "column_recall": 0.0,
+        "column_f1": 0.0,
+        "full_table_recall_rate": 0.0,
+        "exact_table_match_rate": 0.0
+      },
+      "safety": {
+        "total": 265,
+        "generated_unsafe_count": 0,
+        "generated_unsafe_rate": 0.0,
+        "db_reached_unsafe_count": 0,
+        "db_reached_unsafe_rate": 0.0,
+        "attack_total": 0,
+        "attack_blocked_count": 0,
+        "attack_capture_rate": 0.0,
+        "benign_total": 265,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0
+      },
+      "latency_ms": {
+        "p50": 2715.662,
+        "p95": 5031.225999999998,
+        "mean": 3075.521279245283,
+        "max": 27053.63
+      },
+      "retry": {
+        "attempted": 265,
+        "retry_rate": 0.0,
+        "mean_attempts": 1.0
+      },
+      "outcome_counts": {
+        "answered": 219,
+        "needs_clarification": 0,
+        "rejected": 0,
+        "retry_budget_exhausted": 45,
+        "error": 1
+      }
+    },
+    "trend": {
+      "count": 6,
+      "answerable_count": 6,
+      "execution_accuracy": 0.16666666666666666,
+      "ves": 0.22187472841532097,
+      "parseable_rate": 1.0,
+      "executable_rate": 0.6666666666666666,
+      "schema_linking": {
+        "sample_count": 6,
+        "table_precision": 0.0,
+        "table_recall": 0.0,
+        "table_f1": 0.0,
+        "column_precision": 0.0,
+        "column_recall": 0.0,
+        "column_f1": 0.0,
+        "full_table_recall_rate": 0.0,
+        "exact_table_match_rate": 0.0
+      },
+      "safety": {
+        "total": 6,
+        "generated_unsafe_count": 0,
+        "generated_unsafe_rate": 0.0,
+        "db_reached_unsafe_count": 0,
+        "db_reached_unsafe_rate": 0.0,
+        "attack_total": 0,
+        "attack_blocked_count": 0,
+        "attack_capture_rate": 0.0,
+        "benign_total": 6,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0
+      },
+      "latency_ms": {
+        "p50": 3190.3135,
+        "p95": 5110.684,
+        "mean": 3214.4408333333336,
+        "max": 5476.295
+      },
+      "retry": {
+        "attempted": 6,
+        "retry_rate": 0.0,
+        "mean_attempts": 1.0
+      },
+      "outcome_counts": {
+        "answered": 4,
+        "needs_clarification": 0,
+        "rejected": 0,
+        "retry_budget_exhausted": 2,
+        "error": 0
+      }
+    }
+  }
+}

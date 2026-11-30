@@ -6,7 +6,7 @@ from typing import cast
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, TokenError
 
 from backend.core.config import ValidationSettings
 from backend.core.contracts import (
@@ -178,8 +178,8 @@ class SQLValidator:
 
         try:
             statements = [s for s in sqlglot.parse(sql, read=candidate.dialect.value) if s is not None]
-        except ParseError as exc:
-            first = exc.errors[0]["description"] if exc.errors else str(exc)
+        except (ParseError, TokenError) as exc:
+            first = exc.errors[0]["description"] if isinstance(exc, ParseError) and exc.errors else str(exc)
             return [_fail(CheckName.SYNTAX, Severity.REPAIRABLE, f"Sözdizimi hatası: {first}")]
 
         checks: list[CheckResult] = [_ok(CheckName.SYNTAX)]

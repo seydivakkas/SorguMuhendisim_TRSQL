@@ -37,6 +37,8 @@ datasets/external/
 
 # Experiment outputs
 experiments/runs/
+experiments/**/predictions.jsonl
+predictions.jsonl
 benchmarks/results/
 audit*.jsonl
 

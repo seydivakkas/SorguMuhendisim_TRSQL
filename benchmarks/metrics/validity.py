@@ -8,7 +8,7 @@ from pathlib import Path
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, TokenError
 
 from backend.core.contracts import SchemaSnapshot
 from benchmarks.metrics.test_suite import execute_sqlite_readonly
@@ -27,7 +27,7 @@ def is_parseable_sql(
         return False
     try:
         statements = [stmt for stmt in sqlglot.parse(stripped, read=dialect) if stmt is not None]
-    except ParseError:
+    except (ParseError, TokenError):
         return False
     if not statements:
         return False
@@ -72,7 +72,7 @@ def has_schema_hallucination(
         return True
     try:
         tree = sqlglot.parse_one(stripped, read=dialect or schema.dialect.value)
-    except ParseError:
+    except (ParseError, TokenError):
         return True
     if not isinstance(tree, exp.Query):
         return True

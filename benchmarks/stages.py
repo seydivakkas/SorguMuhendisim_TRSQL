@@ -284,6 +284,7 @@ def build_pipeline_for_profile(
     embedder: EmbeddingAdapter | None = None,
 ) -> Pipeline:
     """Build either default or hybrid :class:`Pipeline` for *profile* keeping L6 security intact."""
+    enable_ambiguity = profile.turkish_nlp == "morphology_ambiguity"
     if profile.pipeline == "default":
         return build_default_pipeline(
             settings=settings,
@@ -295,6 +296,7 @@ def build_pipeline_for_profile(
             locations=locations,
             audit_sink=audit_sink,
             prompt_template_id=profile.prompt_template_id,
+            enable_ambiguity=enable_ambiguity,
         )
 
     return build_hybrid_pipeline(
@@ -308,6 +310,7 @@ def build_pipeline_for_profile(
         audit_sink=audit_sink,
         embedder=embedder,
         prompt_template_id=profile.prompt_template_id,
+        enable_ambiguity=enable_ambiguity,
         use_kpi_templates=profile.use_kpi_templates,
     )
 

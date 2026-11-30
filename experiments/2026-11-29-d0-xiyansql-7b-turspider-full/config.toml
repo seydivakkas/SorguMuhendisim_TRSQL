@@ -1,0 +1,46 @@
+[experiment]
+name = "2026-11-29-d0-xiyansql-7b-turspider-full"
+stage = "D0"
+dataset = "turspider"
+dataset_path = "datasets/external/turspider/dev.json"
+split = "dev"
+allow_dirty = false
+seed = 42
+template_id = "ddl_v1"
+quantization = "Q5_K_M"
+description = "T-13 D0 tam dev koşusu: XiYanSQL-QwenCoder-7B-2504 (Q5_K_M) + DDL — turspider full"
+
+[database]
+dialect = "sqlite"
+db_dir = "datasets/external/turspider/databases"
+
+[auth]
+user_id = "eval-runner"
+tenant_id = "benchmark"
+roles = ["analyst"]
+denied_columns = []
+max_rows = 1000
+
+[settings]
+offline = true
+
+[settings.retry]
+max_attempts = 1
+
+[settings.execution]
+timeout_ms = 5000
+max_rows = 1000
+
+[settings.validation]
+max_joins = 6
+
+[settings.model]
+adapter = "llama_cpp"
+model_path_env = "TRSQL_MODEL_PATH"
+embedding_model_path_env = "TRSQL_EMBEDDING_MODEL_PATH"
+context_length = 8192
+vram_budget_mb = 6800
+kv_cache_type = "q8_0"
+flash_attn = true
+n_gpu_layers = -1
+seed = 42

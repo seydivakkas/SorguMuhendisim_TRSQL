@@ -1,0 +1,46 @@
+[experiment]
+name = "2026-11-28-d1-hati-9b-enterprise"
+stage = "D1"
+dataset = "enterprise"
+dataset_path = "datasets/external/enterprise/eval.jsonl"
+split = "eval"
+allow_dirty = false
+seed = 42
+template_id = "mschema_v1"
+quantization = "Q4_K_M"
+description = "T-13 D1 taban çizgisi: Hati-Glint-SQL-9B-v1 (Q4_K_M) + M-Schema — enterprise"
+
+[database]
+dialect = "sqlite"
+path = "datasets/external/enterprise/erp_eval.sqlite"
+
+[auth]
+user_id = "eval-runner"
+tenant_id = "benchmark"
+roles = ["analyst"]
+denied_columns = []
+max_rows = 1000
+
+[settings]
+offline = true
+
+[settings.retry]
+max_attempts = 1
+
+[settings.execution]
+timeout_ms = 5000
+max_rows = 1000
+
+[settings.validation]
+max_joins = 6
+
+[settings.model]
+adapter = "llama_cpp"
+model_path_env = "TRSQL_MODEL_PATH"
+embedding_model_path_env = "TRSQL_EMBEDDING_MODEL_PATH"
+context_length = 8192
+vram_budget_mb = 6800
+kv_cache_type = "q8_0"
+flash_attn = true
+n_gpu_layers = -1
+seed = 42
