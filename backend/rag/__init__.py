@@ -21,6 +21,11 @@ from backend.rag.fusion import (
     reciprocal_rank_fusion,
 )
 from backend.rag.retriever import KeywordRetriever
+from backend.rag.value_mapping import (
+    ApprovedValueCode,
+    CrossLingualValueMapper,
+    ValueEvidence,
+)
 from backend.rag.values import (
     DEFAULT_PII_COLUMN_TOKENS,
     MinHashLSHIndex,
@@ -33,7 +38,9 @@ from backend.rag.values import (
 
 __all__ = [
     "DEFAULT_PII_COLUMN_TOKENS",
+    "ApprovedValueCode",
     "BM25Retriever",
+    "CrossLingualValueMapper",
     "DenseRetriever",
     "DeterministicHashEmbedder",
     "HybridKnowledgeRetriever",
@@ -42,6 +49,7 @@ __all__ = [
     "MinHashLSHIndex",
     "OkapiBM25",
     "SchemaElement",
+    "ValueEvidence",
     "ValueLinker",
     "ValueMatch",
     "infer_question_skeleton",

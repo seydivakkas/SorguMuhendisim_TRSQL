@@ -1,0 +1,15 @@
+# Hızlı / Düşük Gecikmeli Üretim Profili (ADR-0012, ADR-0016)
+profile_id = "xiyansql-fast"
+kind = "production"
+model_key = "xiyansql-qwencoder-7b"
+quantization = "Q5_K_M"
+context_length = 8192
+kv_cache_type = "q8_0"
+flash_attn = true
+thinking_threshold = 0.5
+vote_candidates = 1
+vote_threshold = 0.7
+max_attempts = 3
+grammar_constrained = false
+vram_budget_mib = 6800
+seed = 42

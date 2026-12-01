@@ -1,0 +1,48 @@
+# TRSQL 2.0 Kurumsal Bağımsız Bölümleme Manifesti (V2/F10.03)
+# Her bölüm veritabanı, şema hash'i ve soru kimliği düzeyinde ayrışıktır.
+manifest_id = "enterprise-v2-disjoint"
+schema_version = 1
+
+[[splits]]
+split = "train"
+db_id = "erp_train_disjoint"
+schema_family = "erp_train_v1"
+schema_hash = "f30b9bdc5ae88c8267f4f98ac09c4f3695b501a6432983312b8e91e19022fcd9"
+dataset_sha256 = "f30b9bdc5ae88c8267f4f98ac09c4f3695b501a6432983312b8e91e19022fcd9"
+question_id_prefix = "ENT-TRN-"
+allow_rag_tuning = true
+allow_threshold_tuning = false
+allow_training = true
+
+[[splits]]
+split = "dev"
+db_id = "erp_eval"
+schema_family = "erp_eval_v1"
+schema_hash = "2884de3910795df19870e12890ce8894e60284b288841d9e0ad631c7ff6d4c39"
+dataset_sha256 = "5aacd75f91bd0b8cc225328de7674afe31a519bf2ba9e38ef41eeefd1d575f60"
+question_id_prefix = "ENT-"
+allow_rag_tuning = false
+allow_threshold_tuning = false
+allow_training = false
+
+[[splits]]
+split = "calibration"
+db_id = "erp_calibration_v2"
+schema_family = "erp_cal_v2"
+schema_hash = "1111111111111111111111111111111111111111111111111111111111111111"
+dataset_sha256 = "2222222222222222222222222222222222222222222222222222222222222222"
+question_id_prefix = "ENT-CAL-"
+allow_rag_tuning = false
+allow_threshold_tuning = true
+allow_training = false
+
+[[splits]]
+split = "holdout"
+db_id = "erp_holdout_v2"
+schema_family = "erp_holdout_v2"
+schema_hash = "3333333333333333333333333333333333333333333333333333333333333333"
+dataset_sha256 = "4444444444444444444444444444444444444444444444444444444444444444"
+question_id_prefix = "ENT-HLD-"
+allow_rag_tuning = false
+allow_threshold_tuning = false
+allow_training = false

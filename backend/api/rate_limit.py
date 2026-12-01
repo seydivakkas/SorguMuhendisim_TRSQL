@@ -7,18 +7,23 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass
 
 from backend.core.config import AuthSettings
-from backend.core.contracts import AuthContext
+from backend.core.contracts import AuthContext, ResourceQuota
 from backend.core.errors import AuthorizationError, TRSQLError
 
 
 class RateLimitExceededError(TRSQLError):
-    """Raised when a user/tenant exceeds their sliding-window request quota."""
+    """Raised when a user/tenant exceeds their sliding-window or token-bucket quota."""
 
     def __init__(self, retry_after_seconds: int = 60) -> None:
         self.retry_after_seconds = max(1, retry_after_seconds)
         super().__init__("İstek limiti aşıldı; lütfen daha sonra tekrar deneyin.")
+
+
+class ConcurrencyLimitExceededError(TRSQLError):
+    """Raised when a tenant exceeds its concurrent request quota."""
 
 
 class RequestTooLargeError(TRSQLError):
@@ -131,13 +136,18 @@ def check_connection_ownership(
     connection_id: str,
     auth: AuthContext,
     connection_owners: Mapping[str, str | Collection[str]] | None,
+    *,
+    fail_closed: bool = False,
 ) -> None:
     """Ensure ``auth.tenant_id`` owns or is authorized for ``connection_id``.
 
-    When ``connection_owners`` is ``None``, ownership checks are treated as
-    unconfigured (backward-compatible dev/test mode).
+    When ``connection_owners`` is ``None`` and ``fail_closed`` is ``False``,
+    ownership checks are treated as unconfigured (explicit dev/test mode).
+    In production or when ``fail_closed=True``, missing ownership rejects.
     """
     if connection_owners is None:
+        if fail_closed:
+            raise AuthorizationError("Bağlantı sahiplik haritası yapılandırılmamış; erişim reddedildi.")
         return
     owner = connection_owners.get(connection_id)
     if owner is None:
@@ -148,3 +158,76 @@ def check_connection_ownership(
         return
     if auth.tenant_id not in owner:
         raise AuthorizationError("Bu veritabanı bağlantısına erişim yetkiniz yok.")
+
+
+@dataclass(frozen=True, slots=True)
+class QuotaLease:
+    """Active concurrency lease returned by :class:`TokenBucketQuotaLimiter`."""
+
+    tenant_id: str
+    remaining_tokens: float
+    active_concurrent: int
+
+
+class TokenBucketQuotaLimiter:
+    """Thread-safe per-tenant token-bucket, payload, and concurrency limiter (V2/F8.11)."""
+
+    def __init__(self, *, clock: Callable[[], float] | None = None) -> None:
+        self._clock = clock or time.monotonic
+        self._lock = threading.Lock()
+        self._tokens: dict[str, tuple[float, float]] = {}
+        self._active: dict[str, int] = {}
+
+    def acquire(
+        self,
+        tenant_id: str,
+        quota: ResourceQuota,
+        *,
+        payload_bytes: int | None = None,
+        cost: float = 1.0,
+    ) -> QuotaLease:
+        """Consume ``cost`` tokens and reserve one concurrent slot or fail closed."""
+        if cost <= 0:
+            raise ValueError("cost must be positive")
+        if payload_bytes is not None and payload_bytes > quota.max_payload_bytes:
+            raise RequestTooLargeError("İstek boyutu kiracı kota sınırını aşıyor.")
+
+        now = self._clock()
+        refill_per_sec = quota.tokens_per_minute / 60.0
+        capacity = float(quota.burst_capacity)
+
+        with self._lock:
+            active_now = self._active.get(tenant_id, 0)
+            if active_now >= quota.max_concurrent:
+                raise ConcurrencyLimitExceededError(
+                    f"Eşzamanlı istek sınırı ({quota.max_concurrent}) aşıldı."
+                )
+
+            tokens, last_ts = self._tokens.get(tenant_id, (capacity, now))
+            elapsed = max(0.0, now - last_ts)
+            tokens = min(capacity, tokens + elapsed * refill_per_sec)
+
+            if tokens < cost:
+                deficit = cost - tokens
+                retry_after = max(1, math.ceil(deficit / refill_per_sec)) if refill_per_sec > 0 else 60
+                self._tokens[tenant_id] = (tokens, now)
+                raise RateLimitExceededError(retry_after_seconds=retry_after)
+
+            new_tokens = tokens - cost
+            new_active = active_now + 1
+            self._tokens[tenant_id] = (new_tokens, now)
+            self._active[tenant_id] = new_active
+            return QuotaLease(
+                tenant_id=tenant_id,
+                remaining_tokens=new_tokens,
+                active_concurrent=new_active,
+            )
+
+    def release(self, tenant_id: str) -> None:
+        """Release one concurrent request slot for ``tenant_id``."""
+        with self._lock:
+            current = self._active.get(tenant_id, 0)
+            if current <= 1:
+                self._active.pop(tenant_id, None)
+            else:
+                self._active[tenant_id] = current - 1

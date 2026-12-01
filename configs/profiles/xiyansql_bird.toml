@@ -1,0 +1,15 @@
+# BIRDTurk Araştırma Değerlendirme Profili (ADR-0012, ADR-0016)
+profile_id = "xiyansql-bird"
+kind = "research"
+model_key = "xiyansql-qwencoder-7b"
+quantization = "Q5_K_M"
+context_length = 8192
+kv_cache_type = "q8_0"
+flash_attn = true
+thinking_threshold = 0.8
+vote_candidates = 2
+vote_threshold = 0.8
+max_attempts = 3
+grammar_constrained = false
+vram_budget_mib = 6800
+seed = 42

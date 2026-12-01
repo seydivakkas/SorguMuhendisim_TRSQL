@@ -1,0 +1,63 @@
+# TRSQL 2.0 Model Manifesti (V2/F0.07)
+# Model ağırlıkları git'e girmez; yerel yol ve SHA-256 doğrulaması içindir (ADR-0002).
+schema_version = 1
+
+[[assets]]
+asset_id = "hati-glint-sql-9b"
+kind = "model"
+source_repo = "mradermacher/Hati-Glint-SQL-9B-v1-GGUF"
+source_revision = "1c699b3c71728ffc64f84028ad08f6394a6ecec8"
+license = "apache-2.0 + NOTICE"
+allowed_usages = ["inference"]
+commercial_allowed = true
+sha256 = "6f6b7c7325de943c4eec24d6dcfdf445af645b28a6de96104a397ef0f3471415"
+size_bytes = 5780091328
+local_path = "models/weights/Hati-Glint-SQL-9B-v1.Q4_K_M.gguf"
+
+[[assets]]
+asset_id = "xiyansql-qwencoder-7b"
+kind = "model"
+source_repo = "mradermacher/XiYanSQL-QwenCoder-7B-2504-GGUF"
+source_revision = "4534c21a8e97ba2cc85faf4446e6e0ee737b761c"
+license = "apache-2.0"
+allowed_usages = ["inference"]
+commercial_allowed = true
+sha256 = "78fa28d0c53fb56498ea92d7ec13d9b3485e7264afe61aa783ef58e01422e278"
+size_bytes = 5444832064
+local_path = "models/weights/XiYanSQL-QwenCoder-7B-2504.Q5_K_M.gguf"
+
+[[assets]]
+asset_id = "arctic-text2sql-r1-7b"
+kind = "model"
+source_repo = "mradermacher/Arctic-Text2SQL-R1-7B-GGUF"
+source_revision = "8e1a51188952afa8021bce6c8b3e5b495b3e85cd"
+license = "apache-2.0"
+allowed_usages = ["inference"]
+commercial_allowed = true
+sha256 = "157cc3e1caafb02a7e4c7abc6e23fbe1bb1b75ef1623fc54885bd17b1a8c0c5d"
+size_bytes = 5444831840
+local_path = "models/weights/Arctic-Text2SQL-R1-7B.Q5_K_M.gguf"
+
+[[assets]]
+asset_id = "qwen3-4b-instruct"
+kind = "model"
+source_repo = "unsloth/Qwen3-4B-Instruct-2507-GGUF"
+source_revision = "a06e946bb6b655725eafa393f4a9745d460374c9"
+license = "apache-2.0"
+allowed_usages = ["inference"]
+commercial_allowed = true
+sha256 = "5bde5e9d883622acb02bf77fe7dcbc56a8b9a9ad4be78a72ca23a532658b4ecb"
+size_bytes = 2889514080
+local_path = "models/weights/Qwen3-4B-Instruct-2507-Q5_K_M.gguf"
+
+[[assets]]
+asset_id = "bge-m3-gguf"
+kind = "embedding"
+source_repo = "ggml-org/bge-m3-Q8_0-GGUF"
+source_revision = "9eba04c5d75ba5a1595e45de734d36bef4e5cb98"
+license = "mit"
+allowed_usages = ["inference"]
+commercial_allowed = true
+sha256 = "aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173"
+size_bytes = 634553760
+local_path = "models/weights/bge-m3-q8_0.gguf"

@@ -52,6 +52,36 @@ class QueryRequest(Contract):
     session_id: str | None = None
 
 
+class ConnectionDescriptor(Contract):
+    """Metadata descriptor for a tenant-scoped database connection (no plaintext DSN)."""
+
+    connection_id: str = Field(min_length=1)
+    tenant_id: str = Field(min_length=1)
+    dialect: Dialect
+    secret_ref: str = Field(min_length=1)
+    allowed_schemas: tuple[str, ...] = ("public",)
+    revision: int = Field(default=1, ge=1)
+    enabled: bool = True
+
+    @model_validator(mode="after")
+    def _forbid_plaintext_secrets(self) -> ConnectionDescriptor:
+        ref = self.secret_ref.strip()
+        lowered = ref.lower()
+        if (
+            "://" in ref
+            or "@" in ref
+            or "password=" in lowered
+            or "pwd=" in lowered
+            or "host=" in lowered
+            or "/" in ref
+            or "\\" in ref
+        ):
+            raise ValueError(
+                "secret_ref düz metin DSN, parola veya dosya yolu içeremez; yalnız referans adı kullanın."
+            )
+        return self
+
+
 # --------------------------------------------------------------------------- #
 # Database schema (produced by database_adapters, enriched by schema_intelligence)
 # --------------------------------------------------------------------------- #
@@ -447,3 +477,13 @@ class AuditEvent(Contract):
     tenant_id: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     details: dict[str, str] = Field(default_factory=dict)
+
+
+class ResourceQuota(Contract):
+    """Per-tenant API, concurrency, payload, and DB cost quota limits (V2/F8.11)."""
+
+    tokens_per_minute: int = Field(ge=1)
+    burst_capacity: int = Field(ge=1)
+    max_concurrent: int = Field(ge=1)
+    max_db_cost: float = Field(gt=0.0)
+    max_payload_bytes: int = Field(default=16_384, ge=256)

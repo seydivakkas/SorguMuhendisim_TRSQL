@@ -1,0 +1,88 @@
+{
+  "version": "1.0.0",
+  "reference_commit": "bee9cf22fc88983eef8aa53970e873ee8e462136",
+  "adr_ids": [
+    "0001",
+    "0002",
+    "0003",
+    "0004",
+    "0005",
+    "0006",
+    "0007",
+    "0008",
+    "0009",
+    "0010",
+    "0011",
+    "0012",
+    "0013",
+    "0014",
+    "0015",
+    "0016",
+    "0017"
+  ],
+  "test_inventory": {
+    "total_collected": 420,
+    "passed": 415,
+    "skipped": 5,
+    "security_count": 166,
+    "security_ids_file": "docs/releases/v1-security-test-ids.txt"
+  },
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "758a6aefb7060cb6599d41c33656c03fc3aa8409c3ac0e3aa7ae2faa6d7224ff",
+      "size_bytes": 7247
+    },
+    {
+      "path": "backend/boundaries.toml",
+      "sha256": "1945b186752cae9856f6bb02ae6e935f5d192faa67b899f9160b1caaf10c1bd0",
+      "size_bytes": 2309
+    },
+    {
+      "path": "backend/core/config.py",
+      "sha256": "da18fe38abb1087272c9c742e25f7eed6d1b8d8568242b63af2eaa5c52fb2910",
+      "size_bytes": 3225
+    },
+    {
+      "path": "backend/core/contracts.py",
+      "sha256": "dba0a5fcb3b3a932d6a4032773914583121c8987440803eb2f68c4bd7b0a8691",
+      "size_bytes": 12364
+    },
+    {
+      "path": "backend/core/ports.py",
+      "sha256": "b0937f21df2a887e0d0d889cfcc1039c3f737a2ad2a143dfb720177533b8efe9",
+      "size_bytes": 3501
+    },
+    {
+      "path": "configs/default.toml",
+      "sha256": "5bf5359883a54dc5e5ae70c542d6dee6953182c4f25ba3599dcd54cd7de5fe50",
+      "size_bytes": 1061
+    },
+    {
+      "path": "docs/adr/README.md",
+      "sha256": "4cf953615a97f78145babdc3b8e3641b8071a8cfbdc74f784cac11d3b25096fc",
+      "size_bytes": 2482
+    },
+    {
+      "path": "docs/evaluation/evaluation-plan.md",
+      "sha256": "3b98e733007e131a2106aeb7593bbee72b7d9da919daf1bcadcf35fce0b5d9d7",
+      "size_bytes": 7495
+    },
+    {
+      "path": "docs/roadmap.md",
+      "sha256": "3ae7f4a04f8419c37816da6b1ec6da82d3fa474ed45dcf7f0bb74dfdc9a42c02",
+      "size_bytes": 6167
+    },
+    {
+      "path": "experiments/reports/ablation-summary.md",
+      "sha256": "ab1d6b3756a184bffb549c44b848a39e55a75d8c1a806a3aabdc14fb485a4336",
+      "size_bytes": 45150
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "3047ecd2faf3afd3b21fa7c7cc38cb81f37fb05a753e18a34378ccb7919d9df0",
+      "size_bytes": 2028
+    }
+  ],
+  "manifest_sha256": "c67098f6db8f3046d590a052e92c1c3319d72918e0debb7019ecf5af1f811ed9"
+}
