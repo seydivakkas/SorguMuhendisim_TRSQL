@@ -70,6 +70,7 @@ export function History({ view, onReloadItem, onClearCache, onLogout }: HistoryP
             <button
               type="button"
               data-testid={`history-reload-${item.requestId}`}
+              disabled={!onReloadItem}
               onClick={() => onReloadItem?.(item)}
             >
               Güvenli Yeniden Aç

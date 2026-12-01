@@ -84,6 +84,7 @@ export function Dashboard({
               <button
                 type="button"
                 data-testid={`widget-drill-${w.widgetId}`}
+                disabled={!onDrillDown}
                 onClick={() => onDrillDown?.(w.widgetId, w.drillableLevel as string)}
               >
                 Detaya İn ({w.drillableLevel})
@@ -97,7 +98,7 @@ export function Dashboard({
         <button
           type="button"
           data-testid="dashboard-export-csv-btn"
-          disabled={!view.canExport}
+          disabled={!view.canExport || !onExportCsv}
           onClick={() => onExportCsv?.(view.dashboardId)}
         >
           CSV İndir
@@ -105,7 +106,7 @@ export function Dashboard({
         <button
           type="button"
           data-testid="dashboard-export-pdf-btn"
-          disabled={!view.canExport}
+          disabled={!view.canExport || !onExportPdf}
           onClick={() => onExportPdf?.(view.dashboardId)}
         >
           PDF İndir

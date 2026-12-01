@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { type ServerActionResult, useServerAction } from "../utils/serverAction";
 import type { RuntimeProfileOption, RuntimeView } from "../types/contracts";
 
 interface RuntimeProps {
   readonly runtime: RuntimeView | null;
-  readonly onRequestSwap?: (targetProfileId: string) => void;
+  readonly onRequestSwap?: (targetProfileId: string) => ServerActionResult;
 }
 
 const SINGLE_MODEL_BUDGET_MIB = 8192;
@@ -40,7 +40,7 @@ function canLoadSingleProfile(
 }
 
 export function Runtime({ runtime, onRequestSwap }: RuntimeProps) {
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const { note, inFlight, run, setLocalNote } = useServerAction();
 
   if (!runtime) {
     return (
@@ -57,20 +57,25 @@ export function Runtime({ runtime, onRequestSwap }: RuntimeProps) {
 
   const handleSwap = (profile: RuntimeProfileOption) => {
     if (!runtime.canSwapModel) {
-      setStatusMessage("Model değiştirme yetkiniz yok.");
+      setLocalNote({ phase: "failed", text: "Model değiştirme yetkiniz yok." });
       return;
     }
     if (profile.profileId === runtime.activeProfileId) {
-      setStatusMessage("Seçili profil zaten etkin.");
+      setLocalNote({ phase: "failed", text: "Seçili profil zaten etkin." });
       return;
     }
     const guard = canLoadSingleProfile(profile, effectiveBudget, hasActiveLease);
     if (!guard.ok) {
-      setStatusMessage(guard.reason);
+      setLocalNote({ phase: "failed", text: guard.reason ?? "Profil yüklenemez." });
       return;
     }
-    setStatusMessage(`Model değişimi istendi: ${profile.displayName}`);
-    onRequestSwap?.(profile.profileId);
+    if (!onRequestSwap || inFlight) {
+      return;
+    }
+    run(() => onRequestSwap(profile.profileId), {
+      pending: `Model değişimi istendi: ${profile.displayName}. Sunucu yanıtı bekleniyor.`,
+      confirmed: `Sunucu model değişimini tamamladı: ${profile.displayName}.`,
+    });
   };
 
   return (
@@ -107,9 +112,9 @@ export function Runtime({ runtime, onRequestSwap }: RuntimeProps) {
         </div>
       </div>
 
-      {statusMessage && (
-        <p role="alert" data-testid="runtime-status-message">
-          {statusMessage}
+{note && (
+        <p role={note.phase === "failed" ? "alert" : "status"} data-testid="runtime-status-message" data-phase={note.phase}>
+          {note.text}
         </p>
       )}
 
@@ -124,7 +129,7 @@ export function Runtime({ runtime, onRequestSwap }: RuntimeProps) {
               </span>
               <button
                 type="button"
-                disabled={!runtime.canSwapModel || isCurrent || !guard.ok}
+                disabled={!runtime.canSwapModel || isCurrent || !guard.ok || !onRequestSwap || inFlight}
                 onClick={() => handleSwap(profile)}
                 data-testid={`swap-btn-${profile.profileId}`}
               >

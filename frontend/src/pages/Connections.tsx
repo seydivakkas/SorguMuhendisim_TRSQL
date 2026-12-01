@@ -40,12 +40,12 @@ export function Connections({ view, onSelectConnection, onSubmitCreate }: Connec
 
   const handleCreate = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!view.canManageConnections || !draftId.trim() || !draftSecretRef.trim()) {
+    if (!view.canManageConnections || !onSubmitCreate || !draftId.trim() || !draftSecretRef.trim()) {
       return;
     }
     const submittedSecret = draftSecretRef.trim();
     setDraftSecretRef("");
-    onSubmitCreate?.({
+    onSubmitCreate({
       connectionId: draftId.trim(),
       dialect: draftDialect,
       secretRef: submittedSecret,
@@ -123,7 +123,7 @@ export function Connections({ view, onSelectConnection, onSubmitCreate }: Connec
             onChange={(e) => setDraftSecretRef(e.target.value)}
             data-testid="conn-secret-input"
           />
-          <button type="submit" data-testid="conn-create-submit">
+          <button type="submit" data-testid="conn-create-submit" disabled={!onSubmitCreate}>
             Bağlantı Ekle
           </button>
         </form>

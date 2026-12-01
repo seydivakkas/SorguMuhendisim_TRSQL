@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { type ServerActionResult, useServerAction } from "../utils/serverAction";
 import type { BenchmarkRunMode, ExperimentView } from "../types/contracts";
 
 interface BenchmarkProps {
@@ -7,7 +8,7 @@ interface BenchmarkProps {
     datasetId: string;
     profileId: string;
     mode: BenchmarkRunMode;
-  }) => void;
+  }) => ServerActionResult;
 }
 
 export function Benchmark({ view, onLaunchRun }: BenchmarkProps) {
@@ -18,7 +19,7 @@ export function Benchmark({ view, onLaunchRun }: BenchmarkProps) {
     view?.availableProfiles[0] ?? "",
   );
   const [mode, setMode] = useState<BenchmarkRunMode>("synthetic_dry_run");
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const { note, inFlight, run, setLocalNote } = useServerAction();
 
   if (!view) {
     return (
@@ -65,14 +66,16 @@ export function Benchmark({ view, onLaunchRun }: BenchmarkProps) {
     e.preventDefault();
     const check = validateLaunch();
     if (!check.ok || !dataset) {
-      setStatusMessage(check.reason ?? "Geçersiz benchmark yapılandırması.");
+      setLocalNote({ phase: "failed", text: check.reason ?? "Geçersiz benchmark yapılandırması." });
       return;
     }
-    setStatusMessage(`Deney kuyruğa alındı: ${dataset.datasetId} (${mode})`);
-    onLaunchRun?.({
-      datasetId: dataset.datasetId,
-      profileId: selectedProfileId,
-      mode,
+    if (!onLaunchRun || inFlight) {
+      return;
+    }
+    const payload = { datasetId: dataset.datasetId, profileId: selectedProfileId, mode };
+    run(() => onLaunchRun(payload), {
+      pending: `Deney isteği gönderildi: ${payload.datasetId} (${payload.mode}). Sunucu yanıtı bekleniyor.`,
+      confirmed: `Deney sunucu kuyruğuna alındı: ${payload.datasetId} (${payload.mode}).`,
     });
   };
 
@@ -120,7 +123,7 @@ export function Benchmark({ view, onLaunchRun }: BenchmarkProps) {
           <option value="real_gpu_eval">real_gpu_eval</option>
         </select>
 
-        <button type="submit" disabled={!guard.ok} data-testid="benchmark-launch-btn">
+        <button type="submit" disabled={!guard.ok || !onLaunchRun || inFlight} data-testid="benchmark-launch-btn">
           Deneyi Başlat
         </button>
       </form>
@@ -130,7 +133,11 @@ export function Benchmark({ view, onLaunchRun }: BenchmarkProps) {
           {guard.reason}
         </p>
       )}
-      {statusMessage && <p data-testid="benchmark-status">{statusMessage}</p>}
+      {note && (
+        <p role={note.phase === "failed" ? "alert" : "status"} data-testid="benchmark-status" data-phase={note.phase}>
+          {note.text}
+        </p>
+      )}
 
       <ul className="benchmark-history" data-testid="benchmark-history-list">
         {view.previousRuns.map((run) => (

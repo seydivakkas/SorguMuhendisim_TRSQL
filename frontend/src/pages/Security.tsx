@@ -1,15 +1,16 @@
 import { useState } from "react";
+import { type ServerActionResult, useServerAction } from "../utils/serverAction";
 import type { PolicyView } from "../types/contracts";
 
 interface SecurityProps {
   readonly view: PolicyView | null;
-  readonly onUpdateRoleMaxRows?: (roleName: string, nextMaxRows: number) => void;
+  readonly onUpdateRoleMaxRows?: (roleName: string, nextMaxRows: number) => ServerActionResult;
 }
 
 export function Security({ view, onUpdateRoleMaxRows }: SecurityProps) {
   const [selectedRole, setSelectedRole] = useState<string>(view?.roles[0]?.roleName ?? "");
   const [maxRowsDraft, setMaxRowsDraft] = useState<string>("500");
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const { note, inFlight, run, setLocalNote } = useServerAction();
 
   if (!view) {
     return (
@@ -23,15 +24,21 @@ export function Security({ view, onUpdateRoleMaxRows }: SecurityProps) {
   const handleRoleUpdate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!view.isAdmin) {
-      setFeedback("Yönetici rolü olmadan politika güncellenemez (sunucu zorunlu doğrulaması).");
+      setLocalNote({
+        phase: "failed",
+        text: "Yönetici rolü olmadan politika güncellenemez (sunucu zorunlu doğrulaması).",
+      });
       return;
     }
     const parsed = Number.parseInt(maxRowsDraft, 10);
-    if (!Number.isFinite(parsed) || parsed < 1 || !selectedRole) {
+    if (!Number.isFinite(parsed) || parsed < 1 || !selectedRole || !onUpdateRoleMaxRows || inFlight) {
       return;
     }
-    setFeedback(`Sunucu politika güncellemesi istendi: ${selectedRole} (${parsed} satır)`);
-    onUpdateRoleMaxRows?.(selectedRole, parsed);
+    const role = selectedRole;
+    run(() => onUpdateRoleMaxRows(role, parsed), {
+      pending: `Sunucu politika güncellemesi istendi: ${role} (${parsed} satır). Yanıt bekleniyor.`,
+      confirmed: `Sunucu politikayı güncelledi: ${role} (${parsed} satır).`,
+    });
   };
 
   return (
@@ -42,9 +49,9 @@ export function Security({ view, onUpdateRoleMaxRows }: SecurityProps) {
         <p data-testid="server-authoritative-banner">{view.serverAuthoritativeNotice}</p>
       </header>
 
-      {feedback && (
-        <p role="alert" data-testid="security-feedback">
-          {feedback}
+{note && (
+        <p role={note.phase === "failed" ? "alert" : "status"} data-testid="security-feedback" data-phase={note.phase}>
+          {note.text}
         </p>
       )}
 

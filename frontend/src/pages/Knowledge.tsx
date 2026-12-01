@@ -1,14 +1,15 @@
 import { useState } from "react";
+import { type ServerActionResult, useServerAction } from "../utils/serverAction";
 import type { GovernanceStatus, KnowledgeDocItem, KnowledgeView } from "../types/contracts";
 
 interface KnowledgeProps {
   readonly view: KnowledgeView | null;
-  readonly onApproveDoc?: (docId: string) => void;
+  readonly onApproveDoc?: (docId: string) => ServerActionResult;
 }
 
 export function Knowledge({ view, onApproveDoc }: KnowledgeProps) {
   const [statusFilter, setStatusFilter] = useState<GovernanceStatus | "all">("all");
-  const [alertMessage, setAlertMessage] = useState<string | null>(null);
+  const { note, inFlight, run, setLocalNote } = useServerAction();
 
   if (!view) {
     return (
@@ -31,15 +32,20 @@ export function Knowledge({ view, onApproveDoc }: KnowledgeProps) {
 
   const handleApprove = (doc: KnowledgeDocItem) => {
     if (!view.canApprove) {
-      setAlertMessage("Onay yetkiniz yok (sunucu tarafından reddedilir).");
+      setLocalNote({ phase: "failed", text: "Onay yetkiniz yok (sunucu tarafından reddedilir)." });
       return;
     }
     if (doc.authorId === view.currentUserId) {
-      setAlertMessage("Kendi oluşturduğunuz belgeyi onaylayamazsınız (görev ayrılığı).");
+      setLocalNote({ phase: "failed", text: "Kendi oluşturduğunuz belgeyi onaylayamazsınız (görev ayrılığı)." });
       return;
     }
-    setAlertMessage(`Onay isteği gönderildi: ${doc.docId}`);
-    onApproveDoc?.(doc.docId);
+    if (!onApproveDoc || inFlight) {
+      return;
+    }
+    run(() => onApproveDoc(doc.docId), {
+      pending: `Onay isteği gönderildi: ${doc.docId}. Sunucu yanıtı bekleniyor.`,
+      confirmed: `Belge sunucuda onaylandı: ${doc.docId}.`,
+    });
   };
 
   return (
@@ -65,9 +71,9 @@ export function Knowledge({ view, onApproveDoc }: KnowledgeProps) {
         </select>
       </div>
 
-      {alertMessage && (
-        <p role="alert" data-testid="knowledge-alert">
-          {alertMessage}
+{note && (
+        <p role={note.phase === "failed" ? "alert" : "status"} data-testid="knowledge-alert" data-phase={note.phase}>
+          {note.text}
         </p>
       )}
 
@@ -83,7 +89,7 @@ export function Knowledge({ view, onApproveDoc }: KnowledgeProps) {
               {doc.status === "review" && (
                 <button
                   type="button"
-                  disabled={!approveAllowed}
+                  disabled={!approveAllowed || !onApproveDoc || inFlight}
                   onClick={() => handleApprove(doc)}
                   data-testid={`approve-doc-${doc.docId}`}
                 >
