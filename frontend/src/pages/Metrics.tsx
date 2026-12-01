@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { type ServerActionResult, useServerAction } from "../utils/serverAction";
 import type { MetricItemView, MetricView } from "../types/contracts";
 
 interface MetricsProps {
   readonly view: MetricView | null;
-  readonly onActivateMetric?: (metricId: string, version: number) => void;
+  readonly onActivateMetric?: (metricId: string, version: number) => ServerActionResult;
 }
 
 export function Metrics({ view, onActivateMetric }: MetricsProps) {
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const { note, inFlight, run, setLocalNote } = useServerAction();
 
   if (!view) {
     return (
@@ -20,15 +20,21 @@ export function Metrics({ view, onActivateMetric }: MetricsProps) {
 
   const handleActivate = (metric: MetricItemView) => {
     if (!view.canActivateMetric) {
-      setStatusMessage("Metrik etkinleştirme yetkiniz yok.");
+      setLocalNote({ phase: "failed", text: "Metrik etkinleştirme yetkiniz yok." });
       return;
     }
     if (metric.status !== "approved") {
-      setStatusMessage("Onaysız (draft/review) metrik sürümü etkinleştirilemez.");
+      setLocalNote({ phase: "failed", text: "Onaysız (draft/review) metrik sürümü etkinleştirilemez." });
       return;
     }
-    setStatusMessage(`Metrik etkinleştirildi: ${metric.metricId}@v${metric.version}`);
-    onActivateMetric?.(metric.metricId, metric.version);
+    if (!onActivateMetric || inFlight) {
+      return;
+    }
+    const label = `${metric.metricId}@v${metric.version}`;
+    run(() => onActivateMetric(metric.metricId, metric.version), {
+      pending: `Metrik etkinleştirme isteği gönderildi: ${label}. Sunucu yanıtı bekleniyor.`,
+      confirmed: `Metrik sunucuda etkinleştirildi: ${label}.`,
+    });
   };
 
   return (
@@ -38,9 +44,9 @@ export function Metrics({ view, onActivateMetric }: MetricsProps) {
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
       </header>
 
-      {statusMessage && (
-        <p role="alert" data-testid="metrics-status">
-          {statusMessage}
+{note && (
+        <p role={note.phase === "failed" ? "alert" : "status"} data-testid="metrics-status" data-phase={note.phase}>
+          {note.text}
         </p>
       )}
 
@@ -62,7 +68,7 @@ export function Metrics({ view, onActivateMetric }: MetricsProps) {
               <p>Soy İzi (Lineage): {m.lineageSources.join(" → ")}</p>
               <button
                 type="button"
-                disabled={!canActivate}
+                disabled={!canActivate || !onActivateMetric || inFlight}
                 onClick={() => handleActivate(m)}
                 data-testid={`activate-metric-${m.metricId}`}
               >

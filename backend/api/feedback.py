@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
@@ -104,14 +105,24 @@ def create_feedback_router(
     queue: FeedbackReviewQueue,
     *,
     authenticate: object,
+    auth_dependency: Callable[..., AuthContext] | None = None,
 ) -> APIRouter:
-    """Create authenticated feedback review routes scoped to caller tenant."""
+    """Create authenticated feedback review routes scoped to caller tenant.
+
+    ``auth_dependency`` lets the main app share its throttled authentication.
+    """
     router = APIRouter(prefix="/v1/feedback", tags=["feedback"])
 
     def _current_auth(authorization: str | None = Header(default=None)) -> AuthContext:
         auth_fn = getattr(authenticate, "authenticate", None)
-        if callable(auth_fn):
-            ctx = auth_fn(authorization)
+        token: str | None = None
+        if authorization and authorization[:7].lower() == "bearer ":
+            token = authorization[7:].strip() or None
+        if callable(auth_fn) and token is not None:
+            try:
+                ctx = auth_fn(token)
+            except AuthorizationError as exc:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
             if isinstance(ctx, AuthContext):
                 return ctx
         raise HTTPException(
@@ -119,10 +130,12 @@ def create_feedback_router(
             detail="Kimlik doğrulama gerekiyor.",
         )
 
+    auth_dep: Callable[..., object] = auth_dependency or _current_auth
+
     @router.post("", response_model=FeedbackRecord)
     def submit_feedback(
         body: FeedbackCreateBody,
-        auth: AuthContext = Depends(_current_auth),
+        auth: AuthContext = Depends(auth_dep),
     ) -> FeedbackRecord:
         try:
             return queue.submit(
@@ -138,7 +151,7 @@ def create_feedback_router(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
 
     @router.get("", response_model=tuple[FeedbackRecord, ...])
-    def list_feedback(auth: AuthContext = Depends(_current_auth)) -> tuple[FeedbackRecord, ...]:
+    def list_feedback(auth: AuthContext = Depends(auth_dep)) -> tuple[FeedbackRecord, ...]:
         return queue.list_for_tenant(auth)
 
     return router

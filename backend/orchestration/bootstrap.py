@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from collections.abc import Mapping
@@ -34,11 +35,17 @@ def _has_pg_dsn_syntax(dsn: str) -> bool:
 def build_database_adapter_from_env(
     settings: Settings,
     environ: Mapping[str, str] | None = None,
+    *,
+    dsn_env: str = "TRSQL_PG_DSN",
 ) -> DatabaseAdapter:
-    """Create the configured :class:`DatabaseAdapter` without logging secret DSNs."""
+    """Create the configured :class:`DatabaseAdapter` without logging secret DSNs.
+
+    ``dsn_env`` names the environment variable holding the PostgreSQL DSN, so
+    several connections can each reference their own secret.
+    """
     env = os.environ if environ is None else environ
     raw_dialect = env.get("TRSQL_DB_DIALECT", "").strip().lower()
-    pg_dsn_set = bool(env.get("TRSQL_PG_DSN", "").strip())
+    pg_dsn_set = bool(env.get(dsn_env, "").strip())
     sqlite_path = env.get("TRSQL_SQLITE_PATH", "").strip()
 
     if not raw_dialect:
@@ -57,15 +64,15 @@ def build_database_adapter_from_env(
         return SQLiteAdapter(Path(sqlite_path))
 
     if raw_dialect == Dialect.POSTGRES.value:
-        dsn_val = env.get("TRSQL_PG_DSN", "").strip()
+        dsn_val = env.get(dsn_env, "").strip()
         if not dsn_val:
-            raise ConfigError("PostgreSQL bağlantı değişkeni tanımlı değil (TRSQL_PG_DSN).")
+            raise ConfigError(f"PostgreSQL bağlantı değişkeni tanımlı değil ({dsn_env}).")
         if not _has_pg_dsn_syntax(dsn_val):
-            raise ConfigError("PostgreSQL bağlantı dizesi geçersiz biçimde (TRSQL_PG_DSN).")
+            raise ConfigError(f"PostgreSQL bağlantı dizesi geçersiz biçimde ({dsn_env}).")
         raw_schemas = env.get("TRSQL_PG_SCHEMAS", "public")
         schemas = tuple(s.strip() for s in raw_schemas.split(",") if s.strip()) or ("public",)
         return PostgresAdapter(
-            "TRSQL_PG_DSN",
+            dsn_env,
             allowed_schemas=schemas,
             statement_timeout_ms=settings.execution.timeout_ms,
             max_explain_cost=settings.validation.max_explain_cost,
@@ -197,3 +204,86 @@ def build_pipeline_from_env(
         embedder=embedder,
         metrics=metrics,
     )
+
+
+_CONNECTION_ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.")
+
+
+def parse_connections_env(raw: str | None) -> dict[str, dict[str, str]] | None:
+    """Parse ``TRSQL_CONNECTIONS``: a JSON object mapping connection IDs to database settings.
+
+    Each entry is ``{"dialect": "sqlite", "sqlite_path": "..."}`` or
+    ``{"dialect": "postgres", "dsn_env": "TRSQL_PG_DSN_SALES", "schemas": "public"}``.
+    DSNs are never inlined; ``dsn_env`` names the variable that holds the secret.
+    """
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        loaded = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ConfigError("TRSQL_CONNECTIONS geçerli JSON olmalıdır.") from exc
+    if not isinstance(loaded, dict) or not loaded:
+        raise ConfigError("TRSQL_CONNECTIONS boş olmayan bir JSON nesnesi olmalıdır.")
+    parsed: dict[str, dict[str, str]] = {}
+    for conn_id, spec in loaded.items():
+        if not isinstance(conn_id, str) or not conn_id or not set(conn_id) <= _CONNECTION_ID_CHARS:
+            raise ConfigError("TRSQL_CONNECTIONS geçersiz bağlantı kimliği içeriyor.")
+        if not isinstance(spec, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in spec.items()
+        ):
+            raise ConfigError(f"Bağlantı '{conn_id}' için ayarlar metin anahtar/değer olmalıdır.")
+        allowed = {"dialect", "sqlite_path", "dsn_env", "schemas"}
+        if not set(spec) <= allowed:
+            raise ConfigError(f"Bağlantı '{conn_id}' için bilinmeyen ayar var; izinli: {sorted(allowed)}.")
+        dialect = spec.get("dialect", "").strip().lower()
+        sqlite_ok = dialect == Dialect.SQLITE.value and bool(spec.get("sqlite_path", "").strip())
+        postgres_ok = dialect == Dialect.POSTGRES.value and bool(spec.get("dsn_env", "").strip())
+        if not (sqlite_ok or postgres_ok):
+            raise ConfigError(
+                f"Bağlantı '{conn_id}' için 'sqlite' + sqlite_path veya 'postgres' + dsn_env gereklidir."
+            )
+        parsed[conn_id] = {k: v.strip() for k, v in spec.items()}
+    return parsed
+
+
+def build_connection_pipelines_from_env(
+    settings: Settings,
+    connections: Mapping[str, Mapping[str, str]],
+    *,
+    environ: Mapping[str, str] | None = None,
+    metrics: MetricsCollector | None = None,
+    model: ModelAdapter | None = None,
+) -> dict[str, Pipeline]:
+    """Build one pipeline per configured connection, each bound to its own database adapter.
+
+    The model adapter is created once and shared, so several connections never load
+    several model copies into GPU memory.
+    """
+    env = os.environ if environ is None else environ
+    try:
+        shared_model = model or create_model_adapter(settings.model)
+    except ConfigError:
+        raise
+    except Exception as exc:
+        raise ConfigError("Model adaptörü başlatılamadı; model yapılandırmasını kontrol edin.") from exc
+    pipelines: dict[str, Pipeline] = {}
+    for conn_id, spec in connections.items():
+        overlay = dict(env)
+        overlay["TRSQL_DB_DIALECT"] = spec["dialect"]
+        overlay["TRSQL_SQLITE_PATH"] = spec.get("sqlite_path", "")
+        if "schemas" in spec:
+            overlay["TRSQL_PG_SCHEMAS"] = spec["schemas"]
+        dsn_env = spec.get("dsn_env", "TRSQL_PG_DSN")
+        try:
+            adapter = build_database_adapter_from_env(settings, overlay, dsn_env=dsn_env)
+        except ConfigError as exc:
+            raise ConfigError(f"Bağlantı '{conn_id}' yapılandırılamadı: {exc}") from exc
+        pipelines[conn_id] = build_pipeline_from_env(
+            settings,
+            environ=overlay,
+            database=adapter,
+            model=shared_model,
+            metrics=metrics,
+        )
+    return pipelines

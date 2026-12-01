@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { type ServerActionResult, useServerAction } from "../utils/serverAction";
 import type { SqlEditorState } from "../types/contracts";
 
 interface SqlEditorProps {
   readonly state: SqlEditorState | null;
-  readonly onSubmitForApproval?: (editedSql: string) => void;
+  readonly onSubmitForApproval?: (editedSql: string) => ServerActionResult;
   readonly onRequestExplainOnly?: (sql: string) => void;
 }
 
@@ -13,7 +14,7 @@ export function SqlEditor({
   onRequestExplainOnly,
 }: SqlEditorProps) {
   const [draftSql, setDraftSql] = useState<string>(state?.currentSql ?? "");
-  const [notice, setNotice] = useState<string | null>(null);
+  const { note, inFlight, run, setLocalNote } = useServerAction();
 
   if (!state) {
     return (
@@ -30,11 +31,20 @@ export function SqlEditor({
 
   const handleSubmitCandidate = () => {
     if (!state.canEditSql || state.readOnly) {
-      setNotice("Salt-okunur modda veya yetkisiz kullanıcıda SQL düzenlemesi gönderilemez.");
+      setLocalNote({
+        phase: "failed",
+        text: "Salt-okunur modda veya yetkisiz kullanıcıda SQL düzenlemesi gönderilemez.",
+      });
       return;
     }
-    setNotice("Düzenlenen SQL L6 doğrulama ve yeni onay sürecine gönderildi.");
-    onSubmitForApproval?.(draftSql);
+    if (!onSubmitForApproval || inFlight) {
+      return;
+    }
+    const sql = draftSql;
+    run(() => onSubmitForApproval(sql), {
+      pending: "Düzenlenen SQL L6 doğrulama ve yeni onay için gönderildi; sunucu yanıtı bekleniyor.",
+      confirmed: "Sunucu düzenlenen SQL'i yeni onay adayı olarak kaydetti.",
+    });
   };
 
   return (
@@ -60,12 +70,17 @@ export function SqlEditor({
         </p>
       )}
 
-      {notice && <p data-testid="sql-editor-notice">{notice}</p>}
+      {note && (
+        <p role={note.phase === "failed" ? "alert" : "status"} data-testid="sql-editor-notice" data-phase={note.phase}>
+          {note.text}
+        </p>
+      )}
 
       <div className="sql-editor-actions">
         <button
           type="button"
           data-testid="sql-editor-explain-btn"
+          disabled={!onRequestExplainOnly || !draftSql.trim()}
           onClick={() => onRequestExplainOnly?.(draftSql)}
         >
           EXPLAIN (ANALYZE Yok)
@@ -73,7 +88,7 @@ export function SqlEditor({
         <button
           type="button"
           data-testid="sql-editor-submit-approval-btn"
-          disabled={effectiveReadOnly || !draftSql.trim()}
+          disabled={effectiveReadOnly || !draftSql.trim() || !onSubmitForApproval || inFlight}
           onClick={handleSubmitCandidate}
         >
           Yeni Adayı L6 Onayına Gönder

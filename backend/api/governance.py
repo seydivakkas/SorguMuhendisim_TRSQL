@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal, Protocol
 from uuid import uuid4
@@ -228,6 +229,8 @@ def _extract_bearer(authorization: str | None) -> str | None:
 def create_governance_router(
     service: ApprovalWorkflowService,
     auth_provider: AuthProvider,
+    *,
+    auth_dependency: Callable[..., AuthContext] | None = None,
 ) -> APIRouter:
     """Create FastAPI router exposing tenant-isolated governance approval endpoints."""
     router = APIRouter(prefix="/v1/governance/approvals", tags=["governance"])
@@ -241,14 +244,16 @@ def create_governance_router(
         except AuthorizationError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
+    auth_dep: Callable[..., object] = auth_dependency or current_auth
+
     @router.get("", response_model=list[ApprovalRecord])
-    async def list_route(auth: AuthContext = Depends(current_auth)) -> list[ApprovalRecord]:
+    async def list_route(auth: AuthContext = Depends(auth_dep)) -> list[ApprovalRecord]:
         return list(service.list_records(auth))
 
     @router.post("", response_model=ApprovalRecord, status_code=201)
     async def create_route(
         body: DraftCreateBody,
-        auth: AuthContext = Depends(current_auth),
+        auth: AuthContext = Depends(auth_dep),
     ) -> ApprovalRecord:
         try:
             return service.create_draft(auth, body)
@@ -259,7 +264,7 @@ def create_governance_router(
     async def submit_route(
         record_id: str,
         body: TransitionBody,
-        auth: AuthContext = Depends(current_auth),
+        auth: AuthContext = Depends(auth_dep),
     ) -> ApprovalRecord:
         try:
             return service.submit_for_review(auth, record_id, expected_revision=body.expected_revision)
@@ -272,7 +277,7 @@ def create_governance_router(
     async def approve_route(
         record_id: str,
         body: TransitionBody,
-        auth: AuthContext = Depends(current_auth),
+        auth: AuthContext = Depends(auth_dep),
     ) -> ApprovalRecord:
         try:
             return service.approve(auth, record_id, expected_revision=body.expected_revision)
@@ -285,7 +290,7 @@ def create_governance_router(
     async def retire_route(
         record_id: str,
         body: TransitionBody,
-        auth: AuthContext = Depends(current_auth),
+        auth: AuthContext = Depends(auth_dep),
     ) -> ApprovalRecord:
         try:
             return service.retire(auth, record_id, expected_revision=body.expected_revision)

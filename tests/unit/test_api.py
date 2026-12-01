@@ -286,4 +286,5 @@ def test_create_default_app_boots_from_env(
     client = TestClient(app)
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/metrics").status_code == 401
-    assert client.get("/metrics", headers={"Authorization": f"Bearer {bearer}"}).status_code == 200
+    # Global counters are admin/operator only; an analyst bearer is authenticated but forbidden.
+    assert client.get("/metrics", headers={"Authorization": f"Bearer {bearer}"}).status_code == 403

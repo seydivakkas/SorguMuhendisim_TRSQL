@@ -84,7 +84,7 @@ export function Settings({
         <button
           type="button"
           data-testid="settings-release-btn"
-          disabled={!releaseReady}
+          disabled={!releaseReady || !onApproveRelease}
           onClick={() => onApproveRelease?.(view.releaseId)}
         >
           Çevrimdışı Sürümü Onayla
@@ -92,7 +92,7 @@ export function Settings({
         <button
           type="button"
           data-testid="settings-rollback-btn"
-          disabled={!view.rollbackTag}
+          disabled={!view.rollbackTag || !onTriggerRollback}
           onClick={() => onTriggerRollback?.(view.rollbackTag)}
         >
           Rollback Başlat ({view.rollbackTag})

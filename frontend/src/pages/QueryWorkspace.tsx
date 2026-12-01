@@ -1,10 +1,10 @@
-import { useState } from "react";
 import type { QueryWorkspaceState } from "../types/contracts";
+import { type ServerActionResult, useServerAction } from "../utils/serverAction";
 
 interface QueryWorkspaceProps {
   readonly state: QueryWorkspaceState | null;
-  readonly onApprovePlan?: (planHash: string) => void;
-  readonly onExecuteApproved?: (approvalTokenId: string) => void;
+  readonly onApprovePlan?: (planHash: string) => ServerActionResult;
+  readonly onExecuteApproved?: (approvalTokenId: string) => ServerActionResult;
   readonly onCancelStale?: () => void;
 }
 
@@ -14,7 +14,7 @@ export function QueryWorkspace({
   onExecuteApproved,
   onCancelStale,
 }: QueryWorkspaceProps) {
-  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const { note, inFlight, run, setLocalNote } = useServerAction();
 
   if (!state) {
     return (
@@ -34,21 +34,28 @@ export function QueryWorkspace({
     state.rejectionReason === null;
 
   const handleApprove = () => {
-    if (!canApprove || !state.planHash) {
-      setStatusNote("Eski veya geçersiz plan onaylanamaz.");
+    if (!canApprove || !state.planHash || !onApprovePlan) {
+      setLocalNote({ phase: "failed", text: "Eski veya geçersiz plan onaylanamaz." });
       return;
     }
-    setStatusNote(`Plan onaylandı: ${state.planHash.slice(0, 12)}…`);
-    onApprovePlan?.(state.planHash);
+    const planHash = state.planHash;
+    const short = planHash.slice(0, 12);
+    run(() => onApprovePlan(planHash), {
+      pending: `Plan onayı sunucuya gönderildi: ${short}… Yanıt bekleniyor.`,
+      confirmed: `Plan sunucuda onaylandı: ${short}…`,
+    });
   };
 
   const handleExecute = () => {
-    if (!canExecuteApproved || !state.approvalTokenId) {
-      setStatusNote("Reddedilen veya eski (stale) plan yürütülemez.");
+    if (!canExecuteApproved || !state.approvalTokenId || !onExecuteApproved) {
+      setLocalNote({ phase: "failed", text: "Reddedilen veya eski (stale) plan yürütülemez." });
       return;
     }
-    setStatusNote("Onaylı plan yürütülüyor.");
-    onExecuteApproved?.(state.approvalTokenId);
+    const tokenId = state.approvalTokenId;
+    run(() => onExecuteApproved(tokenId), {
+      pending: "Onaylı plan yürütme isteği gönderildi; sonuç sunucudan bekleniyor.",
+      confirmed: "Sunucu onaylı planı yürüttü.",
+    });
   };
 
   return (
@@ -74,13 +81,20 @@ export function QueryWorkspace({
         </p>
       )}
 
-      {statusNote && <p data-testid="workspace-status-note">{statusNote}</p>}
+      {note && (
+        <p data-testid="workspace-status-note" data-phase={note.phase} role={note.phase === "failed" ? "alert" : "status"}>
+          {note.text}
+        </p>
+      )}
+      {(!onApprovePlan || !onExecuteApproved) && (
+        <p data-testid="workspace-unavailable-note">Onay ve yürütme için sunucu bağlantısı bu sayfada etkin değil.</p>
+      )}
 
       <div className="workspace-actions">
         <button
           type="button"
           data-testid="workspace-approve-btn"
-          disabled={!canApprove}
+          disabled={!canApprove || !onApprovePlan || inFlight}
           onClick={handleApprove}
         >
           Planı Onayla
@@ -88,16 +102,16 @@ export function QueryWorkspace({
         <button
           type="button"
           data-testid="workspace-execute-btn"
-          disabled={!canExecuteApproved}
+          disabled={!canExecuteApproved || !onExecuteApproved || inFlight}
           onClick={handleExecute}
         >
           Onaylı Planı Yürüt
         </button>
-        {state.isStale && (
+        {state.isStale && onCancelStale && (
           <button
             type="button"
             data-testid="workspace-cancel-stale-btn"
-            onClick={() => onCancelStale?.()}
+            onClick={() => onCancelStale()}
           >
             Eski İsteği İptal Et
           </button>
