@@ -10,8 +10,11 @@ from enum import StrEnum
 from typing import Protocol
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
+from backend.api.connections import ConnectionAdminService, create_connections_router
+from backend.api.feedback import FeedbackReviewQueue, create_feedback_router
+from backend.api.governance import ApprovalWorkflowService, create_governance_router
 from backend.api.rate_limit import (
     RateLimiter,
     RequestTooLargeError,
@@ -26,10 +29,17 @@ from backend.core.config import (
     resolve_deployment_mode,
     validate_runtime_config,
 )
-from backend.core.contracts import AuthContext, Contract, Dialect, PipelineOutcome, QueryRequest
+from backend.core.contracts import AuthContext, Contract, OutcomeStatus, PipelineOutcome, QueryRequest
 from backend.core.errors import AuthorizationError, ConfigError, SecurityViolation
 from backend.observability import MetricsCollector
-from backend.orchestration import ExecutionApprovalStore, Pipeline, PlanPreview, build_pipeline_from_env
+from backend.orchestration import (
+    ExecutionApprovalStore,
+    Pipeline,
+    PlanPreview,
+    build_connection_pipelines_from_env,
+    build_pipeline_from_env,
+    parse_connections_env,
+)
 
 
 class AuthProvider(Protocol):
@@ -46,18 +56,42 @@ class QueryBody(BaseModel):
 
 
 class PlanCommitBody(BaseModel):
+    """Ask the server to plan, generate and validate SQL for human approval.
+
+    The client never supplies SQL or a scope hash: both are server-owned (ADR-0024).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=2000)
     connection_id: str = Field(min_length=1)
-    scope_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
-    dialect: Dialect = Dialect.POSTGRES
-    sql: str = Field(min_length=1, max_length=8000)
+    session_id: str | None = None
+
+
+class PlanCommitResponse(BaseModel):
+    """Server-committed SQL awaiting approval, or the reason no plan could be committed."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    request_id: str
+    status: OutcomeStatus
+    token_id: str | None = None
+    sql: str | None = None
+    sql_sha256: str | None = None
+    scope_hash: str | None = None
+    expires_at: str | None = None
+    clarification: str | None = None
+    reason: str | None = None
 
 
 class ApprovedQueryBody(BaseModel):
-    token_id: str = Field(min_length=1)
-    question: str = Field(min_length=1, max_length=2000)
+    """Execute a committed plan by its opaque token; the server runs the stored SQL only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token_id: str = Field(min_length=1, max_length=256)
     connection_id: str = Field(min_length=1)
-    scope_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
-    expected_sql: str | None = None
+    expected_sql_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     session_id: str | None = None
 
 
@@ -198,17 +232,32 @@ def create_app(
     readiness_probes: Mapping[str, ReadinessProbe] | None = None,
     now: Callable[[], datetime] | None = None,
     approval_store: ExecutionApprovalStore | None = None,
+    pipelines: Mapping[str, Pipeline] | None = None,
+    bound_connection_ids: Collection[str] | None = None,
+    require_approval: bool = False,
+    governance: ApprovalWorkflowService | None = None,
+    feedback: FeedbackReviewQueue | None = None,
+    connection_admin: ConnectionAdminService | None = None,
 ) -> FastAPI:
     """Create the L1 FastAPI application with auth, rate limiting, ownership, and HITL plan routes.
 
     Authenticated requests are limited per ``tenant:user``. Failed authentication
     attempts are limited per client address *before* the token is checked, so
     bearer tokens cannot be brute-forced (``auth_failure_limiter``, default 10/min).
+
+    ``connection_id`` resolution fails closed: with ``pipelines`` each ID maps to the
+    pipeline that owns that database adapter; otherwise ``bound_connection_ids`` (when
+    given) lists the IDs the single pipeline serves. ``require_approval`` closes the
+    direct ``/v1/query`` route so every execution goes through a committed plan.
+    Governance, feedback and connection-admin routers are mounted only when their
+    services are passed, and share this app's authentication and throttling.
     """
     app = FastAPI(title="TRSQL", version="1.0.0")
     limiter = rate_limiter or RateLimiter(auth_settings)
     failures = auth_failure_limiter or RateLimiter(limit_per_minute=_AUTH_FAILURES_PER_MINUTE)
     approvals = approval_store or ExecutionApprovalStore()
+    pipeline_map = dict(pipelines) if pipelines is not None else None
+    bound_ids = frozenset(bound_connection_ids) if bound_connection_ids is not None else None
     enforce_ownership = (
         deployment_mode is DeploymentMode.PRODUCTION
         if fail_closed_ownership is None
@@ -248,6 +297,23 @@ def create_app(
         except AuthorizationError as exc:
             failures.check(client_key)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    def resolve_pipeline(connection_id: str) -> Pipeline:
+        """Return the pipeline bound to ``connection_id``; never fall back to another database."""
+        if pipeline_map is not None:
+            selected = pipeline_map.get(connection_id)
+            if selected is None:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Bilinmeyen veya yetkisiz bağlantı kimliği.",
+                )
+            return selected
+        if bound_ids is not None and connection_id not in bound_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Bilinmeyen veya yetkisiz bağlantı kimliği.",
+            )
+        return pipeline
 
     def authorize_request(body: QueryBody, auth: AuthContext) -> QueryRequest:
         allowed, value = limiter.check_auth(auth)
@@ -361,7 +427,13 @@ def create_app(
 
     @app.get("/metrics")
     def get_metrics(auth: AuthContext = Depends(current_user)) -> dict[str, object]:
-        # Security counters reveal attack activity; never serve them anonymously.
+        # Security counters reveal attack activity across all tenants: anonymous
+        # callers and ordinary analysts must not read them.
+        if "admin" not in auth.roles and "operator" not in auth.roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Genel metrikler için yönetici veya operatör rolü gerekir.",
+            )
         if metrics is None:
             return {"enabled": False}
         snap = metrics.snapshot()
@@ -380,40 +452,61 @@ def create_app(
     @app.post("/v1/plan", response_model=PlanPreview, dependencies=[Depends(enforce_payload_size)])
     def plan(body: QueryBody, auth: AuthContext = Depends(current_user)) -> PlanPreview:
         request = authorize_request(body, auth)
-        return pipeline.preview_plan(request, auth)
+        return resolve_pipeline(body.connection_id).preview_plan(request, auth)
 
     @app.post("/v1/query", response_model=PipelineOutcome, dependencies=[Depends(enforce_payload_size)])
     def query(body: QueryBody, auth: AuthContext = Depends(current_user)) -> PipelineOutcome:
         request = authorize_request(body, auth)
-        return pipeline.run(request, auth)
+        selected = resolve_pipeline(body.connection_id)
+        if require_approval:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Bu dağıtımda sorgular yalnız onaylanmış plan üzerinden çalıştırılabilir.",
+            )
+        return selected.run(request, auth)
 
-    @app.post("/v1/plan/commit", dependencies=[Depends(enforce_payload_size)])
+    @app.post(
+        "/v1/plan/commit",
+        response_model=PlanCommitResponse,
+        dependencies=[Depends(enforce_payload_size)],
+    )
     def commit_plan(
         body: PlanCommitBody,
         auth: AuthContext = Depends(current_user),
-    ) -> dict[str, str]:
-        check_connection_ownership(
-            body.connection_id,
+    ) -> PlanCommitResponse:
+        request = authorize_request(
+            QueryBody(question=body.question, connection_id=body.connection_id, session_id=body.session_id),
             auth,
-            connection_owners,
-            fail_closed=enforce_ownership,
         )
+        selected = resolve_pipeline(body.connection_id)
+        prepared = selected.prepare(request, auth)
+        if prepared.status is not OutcomeStatus.ANSWERED or prepared.sql is None or prepared.dialect is None:
+            return PlanCommitResponse(
+                request_id=str(prepared.request_id),
+                status=prepared.status,
+                clarification=prepared.clarification,
+                reason=prepared.reason,
+            )
+        scope = prepared.scope_hash or selected.scope_hash(auth, body.connection_id)
         ts = now() if now is not None else None
         tok = approvals.issue_approval(
             auth=auth,
             connection_id=body.connection_id,
-            scope_hash=body.scope_hash,
-            dialect=body.dialect,
-            sql=body.sql,
+            scope_hash=scope,
+            dialect=prepared.dialect,
+            sql=prepared.sql,
+            question=body.question,
             now=ts,
         )
-        return {
-            "token_id": tok.token_id,
-            "sql_sha256": tok.sql_sha256,
-            "scope_hash": tok.scope_hash,
-            "policy_hash": tok.policy_hash,
-            "expires_at": tok.expires_at.isoformat(),
-        }
+        return PlanCommitResponse(
+            request_id=str(prepared.request_id),
+            status=prepared.status,
+            token_id=tok.token_id,
+            sql=tok.sql,
+            sql_sha256=tok.sql_sha256,
+            scope_hash=tok.scope_hash,
+            expires_at=tok.expires_at.isoformat(),
+        )
 
     @app.post(
         "/v1/query/approved",
@@ -424,27 +517,52 @@ def create_app(
         body: ApprovedQueryBody,
         auth: AuthContext = Depends(current_user),
     ) -> PipelineOutcome:
-        request = authorize_request(
-            QueryBody(
-                question=body.question,
-                connection_id=body.connection_id,
-                session_id=body.session_id,
-            ),
-            auth,
-        )
+        allowed, value = limiter.check_auth(auth)
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="İstek limiti aşıldı; lütfen daha sonra tekrar deneyin.",
+                headers={"Retry-After": str(value)},
+            )
+        try:
+            check_connection_ownership(
+                body.connection_id,
+                auth,
+                connection_owners,
+                fail_closed=enforce_ownership,
+            )
+        except AuthorizationError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        selected = resolve_pipeline(body.connection_id)
         ts = now() if now is not None else None
         try:
-            approvals.verify_and_consume(
+            token = approvals.verify_and_consume(
                 token_id=body.token_id,
                 auth=auth,
                 connection_id=body.connection_id,
-                scope_hash=body.scope_hash,
-                expected_sql=body.expected_sql,
+                scope_hash=selected.scope_hash(auth, body.connection_id),
+                expected_sql_sha256=body.expected_sql_sha256,
                 now=ts,
             )
         except (AuthorizationError, SecurityViolation) as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-        return pipeline.run(request, auth)
+        request = QueryRequest(
+            question=token.question,
+            connection_id=body.connection_id,
+            session_id=body.session_id,
+        )
+        return selected.execute_committed(request, auth, sql=token.sql, dialect=token.dialect)
+
+    if governance is not None:
+        app.include_router(create_governance_router(governance, auth_provider, auth_dependency=current_user))
+    if feedback is not None:
+        app.include_router(
+            create_feedback_router(feedback, authenticate=auth_provider, auth_dependency=current_user)
+        )
+    if connection_admin is not None:
+        app.include_router(
+            create_connections_router(connection_admin, auth_provider, auth_dependency=current_user)
+        )
 
     return app
 
@@ -462,6 +580,26 @@ def create_default_app() -> FastAPI:
     )
 
     connection_owners = parse_connection_owners_env(os.environ.get("TRSQL_CONNECTION_OWNERS"))
+    connections_spec = parse_connections_env(os.environ.get("TRSQL_CONNECTIONS"))
+    bound_connection_id = os.environ.get("TRSQL_CONNECTION_ID", "").strip() or None
+    require_approval = os.environ.get("TRSQL_REQUIRE_APPROVAL", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    bound_ids: frozenset[str] | None = None
+    if connections_spec is None:
+        if bound_connection_id is not None:
+            bound_ids = frozenset({bound_connection_id})
+        elif connection_owners is not None and len(connection_owners) == 1:
+            bound_ids = frozenset(connection_owners)
+        elif connection_owners is not None:
+            # A single database adapter can never serve several connection IDs honestly.
+            raise ConfigError(
+                "TRSQL_CONNECTION_OWNERS birden çok bağlantı tanımlıyor ancak tek veritabanı "
+                "yapılandırılmış; TRSQL_CONNECTION_ID veya TRSQL_CONNECTIONS ayarlayın."
+            )
     policies_dir = os.environ.get("TRSQL_POLICIES_DIR", "").strip() or None
     effective_policies_dir = policies_dir or "security_policies"
     policies = load_role_policies(effective_policies_dir)
@@ -488,8 +626,10 @@ def create_default_app() -> FastAPI:
     sqlite_path = os.environ.get("TRSQL_SQLITE_PATH", "").strip()
     db_role = os.environ.get("TRSQL_DB_ROLE", "").strip()
     db_role_ok = bool(db_role) or (dialect == "sqlite" and bool(sqlite_path))
+    if connections_spec is not None:
+        db_role_ok = db_role_ok or all(spec["dialect"] == "sqlite" for spec in connections_spec.values())
     conn_registry_ok = bool(connection_owners) or (
-        mode is not DeploymentMode.PRODUCTION and bool(sqlite_path or pg_dsn)
+        mode is not DeploymentMode.PRODUCTION and bool(sqlite_path or pg_dsn or connections_spec)
     )
 
     startup = evaluate_startup_check(
@@ -505,7 +645,12 @@ def create_default_app() -> FastAPI:
             f"Üretim başlangıç kontrolü başarısız; eksik bileşenler: {', '.join(startup.missing_checks)}"
         )
 
-    required_secrets = ("TRSQL_PG_DSN",) if (dialect == "postgres" or pg_dsn) else ()
+    if connections_spec is not None:
+        required_secrets: tuple[str, ...] = tuple(
+            spec["dsn_env"] for spec in connections_spec.values() if spec["dialect"] == "postgres"
+        )
+    else:
+        required_secrets = ("TRSQL_PG_DSN",) if (dialect == "postgres" or pg_dsn) else ()
     validate_runtime_config(
         effective_settings,
         mode=mode,
@@ -515,7 +660,16 @@ def create_default_app() -> FastAPI:
     )
 
     metrics = MetricsCollector()
-    pipeline = build_pipeline_from_env(effective_settings, metrics=metrics)
+    pipelines: dict[str, Pipeline] | None = None
+    if connections_spec is not None:
+        pipelines = build_connection_pipelines_from_env(effective_settings, connections_spec, metrics=metrics)
+        pipeline = next(iter(pipelines.values()))
+    else:
+        pipeline = build_pipeline_from_env(effective_settings, metrics=metrics)
+
+    # Governance and feedback stores are in-memory only; production needs the approved
+    # persistent metadata store (FC-03) before these routes are exposed there.
+    dev_stores = mode is not DeploymentMode.PRODUCTION
 
     return create_app(
         pipeline,
@@ -525,4 +679,9 @@ def create_default_app() -> FastAPI:
         metrics=metrics,
         deployment_mode=mode,
         fail_closed_ownership=(mode is DeploymentMode.PRODUCTION),
+        pipelines=pipelines,
+        bound_connection_ids=bound_ids,
+        require_approval=require_approval,
+        governance=ApprovalWorkflowService() if dev_stores else None,
+        feedback=FeedbackReviewQueue() if dev_stores else None,
     )

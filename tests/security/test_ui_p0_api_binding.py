@@ -141,7 +141,9 @@ def test_approved_execution_runs_exactly_the_committed_sql(
     analyst: AuthContext,
 ) -> None:
     # The model would answer differently on a second call: approval must not regenerate.
-    client, prompts = _client(counting_adapter, knowledge, analyst, responses=[GOOD_SQL, OTHER_SQL, OTHER_SQL])
+    client, prompts = _client(
+        counting_adapter, knowledge, analyst, responses=[GOOD_SQL, OTHER_SQL, OTHER_SQL]
+    )
     committed = _commit(client)
     prompts_after_commit = len(prompts)
 
@@ -203,8 +205,14 @@ def test_approval_is_bound_to_user_connection_and_policy(
     committed = _commit(client)
     body = {"token_id": committed["token_id"], "connection_id": "demo"}
 
-    assert client.post("/v1/query/approved", json=body, headers={"Authorization": "Bearer tok-o"}).status_code == 403
-    assert client.post("/v1/query/approved", json=body, headers={"Authorization": "Bearer tok-n"}).status_code == 403
+    assert (
+        client.post("/v1/query/approved", json=body, headers={"Authorization": "Bearer tok-o"}).status_code
+        == 403
+    )
+    assert (
+        client.post("/v1/query/approved", json=body, headers={"Authorization": "Bearer tok-n"}).status_code
+        == 403
+    )
     assert counting_adapter.executed == []
 
 
@@ -245,7 +253,9 @@ def test_connection_id_routes_to_the_matching_database(
     client = TestClient(app)
 
     def names(connection_id: str) -> set[str]:
-        resp = client.post("/v1/query", json={"question": QUESTION, "connection_id": connection_id}, headers=AUTH)
+        resp = client.post(
+            "/v1/query", json={"question": QUESTION, "connection_id": connection_id}, headers=AUTH
+        )
         assert resp.status_code == 200, resp.text
         report = resp.json()["report"]
         idx = report["columns"].index("name")

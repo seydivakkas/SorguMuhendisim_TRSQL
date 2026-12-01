@@ -191,6 +191,8 @@ def _extract_bearer(authorization: str | None) -> str | None:
 def create_connections_router(
     service: ConnectionAdminService,
     auth_provider: AuthProvider,
+    *,
+    auth_dependency: Callable[..., AuthContext] | None = None,
 ) -> APIRouter:
     """Build FastAPI router exposing tenant-isolated admin connection CRUD routes."""
     router = APIRouter(prefix="/v1/connections", tags=["connections"])
@@ -204,8 +206,10 @@ def create_connections_router(
         except AuthorizationError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
+    auth_dep: Callable[..., object] = auth_dependency or current_auth
+
     @router.get("", response_model=list[ConnectionSummary])
-    async def list_route(auth: AuthContext = Depends(current_auth)) -> list[ConnectionSummary]:
+    async def list_route(auth: AuthContext = Depends(auth_dep)) -> list[ConnectionSummary]:
         try:
             return list(service.list_connections(auth))
         except AuthorizationError as exc:
@@ -214,7 +218,7 @@ def create_connections_router(
     @router.post("", response_model=ConnectionSummary, status_code=201)
     async def create_route(
         body: ConnectionCreateBody,
-        auth: AuthContext = Depends(current_auth),
+        auth: AuthContext = Depends(auth_dep),
     ) -> ConnectionSummary:
         try:
             return service.create_connection(auth, body)
@@ -229,7 +233,7 @@ def create_connections_router(
     async def update_route(
         connection_id: str,
         body: ConnectionUpdateBody,
-        auth: AuthContext = Depends(current_auth),
+        auth: AuthContext = Depends(auth_dep),
     ) -> ConnectionSummary:
         try:
             return service.update_connection(auth, connection_id, body)
@@ -244,7 +248,7 @@ def create_connections_router(
     async def delete_route(
         connection_id: str,
         expected_revision: int = Query(ge=1),
-        auth: AuthContext = Depends(current_auth),
+        auth: AuthContext = Depends(auth_dep),
     ) -> ConnectionSummary:
         try:
             return service.delete_connection(auth, connection_id, expected_revision=expected_revision)

@@ -78,7 +78,9 @@ def test_feedback_router_authenticates_bearer_tokens(analyst: AuthContext) -> No
     client = _app(analyst, feedback=FeedbackReviewQueue())
     body = {"request_id": "req-1", "reason": "Yanlış bayi listelendi."}
     assert client.post("/v1/feedback", json=body).status_code == 401
-    assert client.post("/v1/feedback", json=body, headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert (
+        client.post("/v1/feedback", json=body, headers={"Authorization": "Bearer wrong"}).status_code == 401
+    )
     ok = client.post("/v1/feedback", json=body, headers={"Authorization": "Bearer tok-analyst"})
     assert ok.status_code == 200, ok.text
     assert ok.json()["tenant_id"] == analyst.tenant_id

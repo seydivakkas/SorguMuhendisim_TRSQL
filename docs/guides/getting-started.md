@@ -47,6 +47,9 @@ pytest                                   # G5
 | `TRSQL_SQLITE_PATH` | Yerel SQLite veritabanı yolu |
 | `TRSQL_PG_DSN` | Salt okunur PostgreSQL bağlantısı (AR-07) |
 | `TRSQL_TOKENS_FILE` | SHA-256 özetli token dosyası (`T-02`) |
+| `TRSQL_CONNECTION_ID` | Tek veritabanının hizmet verdiği bağlantı kimliği |
+| `TRSQL_CONNECTIONS` | Birden çok veritabanı (JSON); bkz. [onaylı yürütme ve bağlantı bağlama](../architecture/hitl-approval-and-connection-binding.md) |
+| `TRSQL_REQUIRE_APPROVAL` | `true` ise doğrudan `/v1/query` kapalı, yalnız onaylı plan |
 
 ### API'yi yerel olarak çalıştırma (duman testi)
 

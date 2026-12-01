@@ -38,6 +38,7 @@ class ApprovalToken(Contract):
     sql: str = Field(min_length=1)
     sql_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     dialect: Dialect
+    question: str = ""
     tenant_id: str = Field(min_length=1)
     user_id: str = Field(min_length=1)
     connection_id: str = Field(min_length=1)
@@ -71,12 +72,14 @@ class ExecutionApprovalStore:
         connection_id: str,
         scope_hash: str,
         policy_hash: str,
+        question: str = "",
     ) -> str:
         payload = "|".join(
             (
                 token_id,
                 nonce,
                 sql_sha256,
+                _sha256_text(question),
                 dialect.value,
                 tenant_id,
                 user_id,
@@ -95,9 +98,14 @@ class ExecutionApprovalStore:
         scope_hash: str,
         dialect: Dialect,
         sql: str,
+        question: str = "",
         now: datetime | None = None,
     ) -> ApprovalToken:
-        """Issue an immutable HMAC-signed, expiring single-use approval token."""
+        """Issue an immutable HMAC-signed, expiring single-use approval token.
+
+        ``sql`` must be the server-validated, policy-final SQL; ``question`` is kept so the
+        approved execution can rebuild the deterministic report without calling the model.
+        """
         if not sql.strip():
             raise ValueError("Boş SQL için onay belirteci üretilemez.")
         ts = now or datetime.now(UTC)
@@ -115,6 +123,7 @@ class ExecutionApprovalStore:
             connection_id=connection_id,
             scope_hash=scope_hash,
             policy_hash=policy_hash,
+            question=question,
         )
         token = ApprovalToken(
             token_id=token_id,
@@ -123,6 +132,7 @@ class ExecutionApprovalStore:
             sql=sql,
             sql_sha256=sql_hash,
             dialect=dialect,
+            question=question,
             tenant_id=auth.tenant_id,
             user_id=auth.user_id,
             connection_id=connection_id,
@@ -145,6 +155,7 @@ class ExecutionApprovalStore:
         scope_hash: str,
         expected_sql: str | None = None,
         expected_dialect: Dialect | None = None,
+        expected_sql_sha256: str | None = None,
         now: datetime | None = None,
     ) -> ApprovalToken:
         """Verify binding, expiry, signature, and consume single-use nonce before execution."""
@@ -171,6 +182,10 @@ class ExecutionApprovalStore:
                 raise SecurityViolation("SQL lehçesi onaylanan çalışma planıyla eşleşmiyor.")
             if expected_sql is not None and _sha256_text(expected_sql) != token.sql_sha256:
                 raise SecurityViolation("Değiştirilmiş SQL onaylı plan taahhüdüyle eşleşmiyor.")
+            if expected_sql_sha256 is not None and not hmac.compare_digest(
+                expected_sql_sha256, token.sql_sha256
+            ):
+                raise SecurityViolation("Değiştirilmiş SQL onaylı plan taahhüdüyle eşleşmiyor.")
 
             expected_sig = self._sign(
                 token_id=token.token_id,
@@ -182,6 +197,7 @@ class ExecutionApprovalStore:
                 connection_id=token.connection_id,
                 scope_hash=token.scope_hash,
                 policy_hash=token.policy_hash,
+                question=token.question,
             )
             if not hmac.compare_digest(expected_sig, token.signature):
                 raise SecurityViolation("Onay belirteci kriptografik imzası doğrulanamadı.")

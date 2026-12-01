@@ -22,9 +22,11 @@ from backend.orchestration.approval import (
     execute_approved_plan,
 )
 from backend.orchestration.bootstrap import (
+    build_connection_pipelines_from_env,
     build_database_adapter_from_env,
     build_embedder_from_env,
     build_pipeline_from_env,
+    parse_connections_env,
 )
 from backend.orchestration.candidate_ranker import (
     CandidateScore,
@@ -73,7 +75,7 @@ from backend.orchestration.inference_queue import (
     QueueFullError,
 )
 from backend.orchestration.knowledge import KnowledgeAssembler
-from backend.orchestration.pipeline import Pipeline, PipelineStages, PlanPreview
+from backend.orchestration.pipeline import Pipeline, PipelineStages, PlanPreview, PreparedPlan
 from backend.orchestration.profile_selection import (
     ProfileChoiceRequest,
     ProfileDecision,
@@ -134,6 +136,7 @@ __all__ = [
     "Pipeline",
     "PipelineStages",
     "PlanPreview",
+    "PreparedPlan",
     "ProfileChoiceRequest",
     "ProfileDecision",
     "QueueFullError",
@@ -151,6 +154,7 @@ __all__ = [
     "SlaTier",
     "TenantSchemaCache",
     "VotingOutcome",
+    "build_connection_pipelines_from_env",
     "build_database_adapter_from_env",
     "build_default_pipeline",
     "build_embedder_from_env",
@@ -162,6 +166,7 @@ __all__ = [
     "execute_approved_plan",
     "mask_secret_in_text",
     "normalize_execution_result",
+    "parse_connections_env",
     "rerank_validated_candidates",
     "resolve_secret_ref",
     "select_consistent_candidate",

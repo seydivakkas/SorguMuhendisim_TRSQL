@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import time
 from collections.abc import Callable
@@ -11,7 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from backend.auth import scope_schema
+from backend.auth import compute_policy_hash, scope_schema
 from backend.core.config import RetrySettings, RoutingSettings
 from backend.core.contracts import (
     AuthContext,
@@ -54,6 +55,9 @@ from backend.semantic_layer import SemanticLayer
 from backend.sql_validator import screen_question_security
 
 REJECTED_MESSAGE = "Bu istek güvenlik politikası nedeniyle yerine getirilemedi."
+STALE_APPROVAL_MESSAGE = (
+    "Onaylanan plan mevcut doğrulama veya politika ile artık aynen çalıştırılamıyor; yeni plan oluşturun."
+)
 
 
 class PlanPreview(BaseModel):
@@ -75,6 +79,24 @@ class PlanPreview(BaseModel):
     clarification: str | None = None
     routing: RoutingDecision | None = None
     template_matched: str | None = None
+
+
+class PreparedPlan(BaseModel):
+    """Server-owned candidate SQL ready for human approval; nothing was executed (ADR-0024).
+
+    ``sql`` is the policy-final SQL exactly as it will reach L7 after approval.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    request_id: UUID
+    status: OutcomeStatus
+    attempts: int = 0
+    sql: str | None = None
+    dialect: Dialect | None = None
+    scope_hash: str | None = None
+    clarification: str | None = None
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -297,9 +319,128 @@ class Pipeline:
             template_matched=template_id,
         )
 
+    def scope_hash(self, auth: AuthContext, connection_id: str) -> str:
+        """Fingerprint of connection + effective policy + RBAC-scoped schema for approval binding."""
+        scoped = scope_schema(self._schema, auth)
+        payload = f"{connection_id}|{compute_policy_hash(auth)}|{scoped.model_dump_json()}"
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
     def run(self, request: QueryRequest, auth: AuthContext) -> PipelineOutcome:
+        result = self._run_core(request, auth, prepare_only=False)
+        if not isinstance(result, PipelineOutcome):  # pragma: no cover - prepare_only=False never prepares
+            raise TypeError("run() must produce a PipelineOutcome")
+        return result
+
+    def prepare(self, request: QueryRequest, auth: AuthContext) -> PreparedPlan:
+        """Generate and validate the final SQL for human approval without touching L7.
+
+        Multi-candidate voting executes candidates to compare results, so preparation
+        always uses a single candidate: no business query runs before approval.
+        """
+        scope = self.scope_hash(auth, request.connection_id)
+        result = self._run_core(request, auth, prepare_only=True)
+        if isinstance(result, PreparedPlan):
+            return result.model_copy(update={"scope_hash": scope})
+        return PreparedPlan(
+            request_id=result.request_id,
+            status=result.status,
+            attempts=result.attempts,
+            scope_hash=scope,
+            clarification=result.clarification,
+            reason=result.reason,
+        )
+
+    def execute_committed(
+        self,
+        request: QueryRequest,
+        auth: AuthContext,
+        *,
+        sql: str,
+        dialect: Dialect,
+    ) -> PipelineOutcome:
+        """Execute exactly ``sql`` that a human approved; the model is never called (ADR-0024).
+
+        L6 validation and policy run again against the current identity. If they would
+        change the SQL in any way, the approval is stale and nothing reaches L7.
+        """
         rid = request.request_id
         log = self._audit.record
+
+        def outcome(status: OutcomeStatus, **kw: object) -> PipelineOutcome:
+            if self._metrics is not None:
+                self._metrics.record_outcome(status)
+            log(rid, auth, "outcome", status.value, attempts=1, mode="approved")
+            return PipelineOutcome(request_id=rid, status=status, attempts=1, **kw)
+
+        log(rid, auth, "received", "ok", question=request.question, mode="approved")
+        scoped = scope_schema(self._schema, auth)
+        parsed = self._s.parser.parse(request.question)
+        if parsed.is_ambiguous:
+            return outcome(OutcomeStatus.REJECTED, reason=STALE_APPROVAL_MESSAGE)
+        linked = self._s.linker.link(parsed, scoped)
+        knowledge = self._s.knowledge.context_for(parsed, linked)
+        plan = self._s.planner.plan(parsed, linked, knowledge)
+
+        candidate = SQLCandidate(sql=sql, dialect=dialect, model_id="approved_execution_plan", attempt=1)
+        t_val = time.perf_counter()
+        report = validate_with_context(
+            self._s.validator,
+            candidate,
+            self._schema,
+            auth,
+            knowledge=knowledge,
+            question=request.question,
+        )
+        self._record_latency("validate", t_val)
+        log(rid, auth, "validate", report.verdict.value, attempt=1, sql=sql, mode="approved")
+        if report.verdict is Verdict.REJECTED:
+            if self._metrics is not None:
+                self._metrics.record_security_violation("validator")
+            return outcome(OutcomeStatus.REJECTED, reason=REJECTED_MESSAGE)
+        if report.verdict is not Verdict.APPROVED:
+            return outcome(OutcomeStatus.REJECTED, reason=STALE_APPROVAL_MESSAGE)
+        try:
+            approved = self._s.policy.approve(report, auth)
+        except SecurityViolation:
+            if self._metrics is not None:
+                self._metrics.record_security_violation("policy")
+            return outcome(OutcomeStatus.REJECTED, reason=REJECTED_MESSAGE)
+        if approved.sql != sql or approved.dialect is not dialect:
+            log(rid, auth, "approved_sql_drift", "rejected")
+            return outcome(OutcomeStatus.REJECTED, reason=STALE_APPROVAL_MESSAGE)
+        try:
+            t_exec = time.perf_counter()
+            result = self._s.executor.run(approved)
+            self._record_latency("execute", t_exec)
+        except SecurityViolation:
+            if self._metrics is not None:
+                self._metrics.record_security_violation("policy")
+            return outcome(OutcomeStatus.REJECTED, reason=REJECTED_MESSAGE)
+        except ExecutionError as exc:
+            return outcome(OutcomeStatus.ERROR, reason=str(exc))
+        log(rid, auth, "execute", "ok", rows=result.row_count, ms=round(result.elapsed_ms, 1))
+        report_out = self._s.results.build(parsed, plan, approved, result)
+        return outcome(OutcomeStatus.ANSWERED, report=report_out)
+
+    def _run_core(
+        self,
+        request: QueryRequest,
+        auth: AuthContext,
+        *,
+        prepare_only: bool,
+    ) -> PipelineOutcome | PreparedPlan:
+        rid = request.request_id
+        log = self._audit.record
+
+        def prepared(sql: str, dialect: Dialect, attempts: int) -> PreparedPlan:
+            log(rid, auth, "prepared", "ok", attempts=attempts, sql=sql)
+            return PreparedPlan(
+                request_id=rid,
+                status=OutcomeStatus.ANSWERED,
+                attempts=attempts,
+                sql=sql,
+                dialect=dialect,
+            )
 
         def outcome(status: OutcomeStatus, attempts: int = 0, **kw: object) -> PipelineOutcome:
             if self._metrics is not None:
@@ -389,6 +530,8 @@ class Pipeline:
                 if tmpl_report.verdict is Verdict.APPROVED:
                     try:
                         approved = self._s.policy.approve(tmpl_report, auth)
+                        if prepare_only:
+                            return prepared(approved.sql, approved.dialect, 1)
                         t_exec = time.perf_counter()
                         result = self._s.executor.run(approved)
                         self._record_latency("execute", t_exec)
@@ -427,6 +570,8 @@ class Pipeline:
                     num_candidates=1,
                     complexity_score=0.0,
                 )
+            if prepare_only and decision.num_candidates > 1:
+                decision = decision.model_copy(update={"num_candidates": 1})
 
             prompt = _build_prompt(
                 self._s.prompts,
@@ -484,6 +629,8 @@ class Pipeline:
 
                 try:
                     approved = self._s.policy.approve(report, auth)
+                    if prepare_only:
+                        return prepared(approved.sql, approved.dialect, attempt)
                     t_exec = time.perf_counter()
                     result = self._s.executor.run(approved)
                     self._record_latency("execute", t_exec)
