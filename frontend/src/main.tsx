@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
 import "./index.css";
+import { StudioShell } from "./shell/StudioShell";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {
@@ -10,6 +10,6 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <App />
+    <StudioShell />
   </StrictMode>,
 );
