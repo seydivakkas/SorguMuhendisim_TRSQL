@@ -5,6 +5,31 @@ the user's context and settings, and returns the immutable query object
 that the execution engine accepts.
 """
 
+from backend.policy_engine.disclosure import (
+    DisclosureDecision,
+    DisclosureGuard,
+    DisclosurePolicy,
+)
 from backend.policy_engine.engine import PolicyEngine
+from backend.policy_engine.export import (
+    DataClassification,
+    ExportFormat,
+    ExportGrant,
+    ExportPolicyEnforcer,
+    ExportRequest,
+)
+from backend.policy_engine.quota import DbCostQuotaError, enforce_db_cost_quota
 
-__all__ = ["PolicyEngine"]
+__all__ = [
+    "DataClassification",
+    "DbCostQuotaError",
+    "DisclosureDecision",
+    "DisclosureGuard",
+    "DisclosurePolicy",
+    "ExportFormat",
+    "ExportGrant",
+    "ExportPolicyEnforcer",
+    "ExportRequest",
+    "PolicyEngine",
+    "enforce_db_cost_quota",
+]

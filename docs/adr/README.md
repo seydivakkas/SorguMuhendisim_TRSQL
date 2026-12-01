@@ -22,5 +22,7 @@ silinmez; yeni bir ADR yazılır ve eskisi `Yerini aldı: ADR-XXXX` olarak işar
 | [0015](0015-rule-based-turkish-nlp-over-zemberek.md) | Türkçe NLP: saf Python morfoloji ayrıştırıcısı (opsiyonel Zemberek kancası) | Kabul edildi |
 | [0016](0016-adaptive-routing-bounded-retry-and-no-gbnf.md) | Adaptif yönlendirme, sınırlı onarım (`max_attempts=3`) ve `grammar_constrained=false` | Kabul edildi |
 | [0017](0017-no-d7-finetune-and-deterministic-kpi-templates.md) | D7 ince ayar kararı (`uygulanmadı`) ve D8 deterministik KPI şablonları | Kabul edildi |
+| [0018](0018-production-fail-closed-and-connection-registry.md) | Üretim konfigürasyonu fail-closed ve bağlantı sahipliği zorunluluğu | Önerildi |
+| [0019](0019-local-deterministic-pdf-renderer.md) | Yerel deterministik PDF analitik rapor üreticisi | Kabul edildi |
 
 Yeni ADR için [şablon](template.md) kullanılır. ADR'ler Türkçe yazılır.

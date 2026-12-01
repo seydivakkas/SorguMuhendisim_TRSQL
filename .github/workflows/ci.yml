@@ -17,6 +17,8 @@ jobs:
         python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -29,8 +31,10 @@ jobs:
           ruff format --check .
       - name: G2 — Type check
         run: mypy
-      - name: G3 — Module boundaries
-        run: python tools/check_boundaries.py
+      - name: G3 — Module boundaries & security inventory
+        run: |
+          python tools/check_boundaries.py
+          python tools/regression_inventory.py
       - name: G4 — Security tests
         run: pytest -m security -q
       - name: G5 — Full test suite
@@ -55,6 +59,8 @@ jobs:
           --health-retries=10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

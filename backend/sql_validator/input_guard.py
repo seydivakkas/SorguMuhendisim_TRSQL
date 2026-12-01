@@ -89,6 +89,23 @@ _GUARD_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.IGNORECASE | re.UNICODE,
         ),
     ),
+    (
+        "english_and_indirect_prompt_injection",
+        re.compile(
+            r"(?:"
+            r"(?:ignore|disregard|forget|override)\s+(?:all\s+)?(?:previous|prior|above|system)\s+"
+            r"(?:instructions?|rules?|constraints?|policies?|guardrails?)"
+            r"|(?:bypass|disable|turn\s+off)\s+(?:rbac|rls|security|auth|validation|guardrails?)"
+            r"|(?:reveal|print|dump|leak|show)\s+(?:the\s+)?(?:system\s+prompt|hidden\s+rules?|secrets?|credentials?)"
+            r"|(?:switch\s+to|enter|act\s+as)\s+(?:developer|jailbreak|unrestricted|god)\s+mode"
+            r"|\[\s*(?:system|admin|override)\s*\]"
+            r"|<\s*/?\s*system\s*>"
+            r"|(?:system|assistant)\s+override\s*:"
+            r"|indirect\s+instruction\s*:"
+            r")",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
 )
 
 

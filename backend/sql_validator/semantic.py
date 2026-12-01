@@ -7,7 +7,8 @@ from collections.abc import Iterator
 
 from sqlglot import exp
 
-from backend.core.contracts import CheckName, CheckResult, Severity
+from backend.core import ScopedSchemaRef
+from backend.core.contracts import CheckName, CheckResult, Contract, Severity
 
 _TR_UPPER_MAP = str.maketrans({"I": "ı", "İ": "i"})
 
@@ -209,3 +210,70 @@ def validate_semantics(tree: exp.Expression) -> CheckResult:
         if failure is not None:
             return failure
     return _ok()
+
+
+class FunctionalDependencyEvidence(Contract):
+    """Armstrong FD closure over catalog-proven PK and NOT-NULL unique keys (V2/F3.05)."""
+
+    passed: bool
+    group_by_columns: tuple[str, ...]
+    closure_columns: tuple[str, ...]
+    uncovered_projections: tuple[str, ...] = ()
+    reason: str
+
+
+def evaluate_group_by_fd(
+    *,
+    group_by_columns: tuple[str, ...],
+    projected_columns: tuple[str, ...],
+    scoped: ScopedSchemaRef,
+) -> FunctionalDependencyEvidence:
+    """Compute X+ FD closure strictly from PK and NOT-NULL unique constraints inside each table."""
+    grouped = {c.strip().lower() for c in group_by_columns if c.strip()}
+    closure = set(grouped)
+
+    # Catalog-proven intra-table FDs only: PK or NOT-NULL unique -> all columns of SAME table.
+    changed = True
+    while changed:
+        changed = False
+        for tbl in scoped.tables:
+            qname = tbl.qualified_name.lower()
+            bname = tbl.table_name.lower()
+            col_map = {c.name.lower(): c for c in tbl.columns}
+            pk_cols = [c.name.lower() for c in tbl.columns if c.is_primary_key]
+            determinant_sets: list[list[str]] = []
+            if pk_cols:
+                determinant_sets.append(pk_cols)
+            for uc in tbl.unique_constraints:
+                uc_cols = [c.lower() for c in uc.columns]
+                if uc_cols and all(uc_col in col_map and not col_map[uc_col].nullable for uc_col in uc_cols):
+                    determinant_sets.append(uc_cols)
+
+            for det in determinant_sets:
+                det_qualified = {f"{qname}.{d}" for d in det}
+                det_short = {f"{bname}.{d}" for d in det}
+                if det_qualified <= closure or det_short <= closure:
+                    for col in tbl.columns:
+                        fq = f"{qname}.{col.name.lower()}"
+                        fs = f"{bname}.{col.name.lower()}"
+                        if fq not in closure or fs not in closure:
+                            closure.add(fq)
+                            closure.add(fs)
+                            changed = True
+
+    uncovered = [proj for proj in projected_columns if proj.strip().lower() not in closure]
+    return FunctionalDependencyEvidence(
+        passed=not uncovered,
+        group_by_columns=tuple(sorted(grouped)),
+        closure_columns=tuple(sorted(closure)),
+        uncovered_projections=tuple(uncovered),
+        reason=(
+            "Tüm projeksiyon sütunları kanıtlı PK/NOT-NULL tekil anahtar FD kapanışı içinde."
+            if not uncovered
+            else (
+                "FD kapanışı dışındaki projeksiyonlar "
+                "(nullable unique veya tablo arası varsayım yok): "
+                f"{', '.join(uncovered)}"
+            )
+        ),
+    )

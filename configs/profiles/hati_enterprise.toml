@@ -1,0 +1,15 @@
+# Kurumsal ve Karmaşık Türkçe Analitik Profil (ADR-0012, ADR-0016)
+profile_id = "hati-enterprise"
+kind = "production"
+model_key = "hati-glint-sql-9b"
+quantization = "Q4_K_M"
+context_length = 5120
+kv_cache_type = "q8_0"
+flash_attn = true
+thinking_threshold = 0.8
+vote_candidates = 1
+vote_threshold = 0.8
+max_attempts = 3
+grammar_constrained = false
+vram_budget_mib = 6800
+seed = 42

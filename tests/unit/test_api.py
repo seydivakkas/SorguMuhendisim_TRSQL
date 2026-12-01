@@ -275,6 +275,7 @@ def test_create_default_app_boots_from_env(
     bearer = "trsql-smoke-bearer-01"
     tokens_file.write_text(f"{hash_token(bearer)}:u-1:analyst:t-demo\n", encoding="utf-8")
 
+    monkeypatch.setenv("TRSQL_ENV", "test")
     monkeypatch.setenv("TRSQL_DB_DIALECT", "sqlite")
     monkeypatch.setenv("TRSQL_SQLITE_PATH", str(db_path))
     monkeypatch.setenv("TRSQL_MODEL_ADAPTER", "fake")

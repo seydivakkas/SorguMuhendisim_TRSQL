@@ -1,0 +1,39 @@
+# TRSQL 2.0 Veri Kümesi Manifesti (V2/F0.07)
+# Ham veri dosyaları git'e girmez; lisans, kaynak revizyon ve SHA-256 doğrulaması içindir (ADR-0009).
+schema_version = 1
+
+[[assets]]
+asset_id = "enterprise-eval"
+kind = "dataset"
+source_repo = "local/synthetic_data"
+source_revision = "bee9cf22fc88983eef8aa53970e873ee8e462136"
+license = "proprietary-all-rights-reserved"
+allowed_usages = ["evaluation_only"]
+commercial_allowed = true
+sha256 = "5aacd75f91bd0b8cc225328de7674afe31a519bf2ba9e38ef41eeefd1d575f60"
+size_bytes = 74864
+local_path = "datasets/external/enterprise/eval.jsonl"
+
+[[assets]]
+asset_id = "turspider-dev"
+kind = "dataset"
+source_repo = "AliBugra/TURSpider"
+source_revision = "b01f5fc8608604aa2f96c1332110b7217bebe7ac"
+license = "cc-by-4.0"
+allowed_usages = ["evaluation_only"]
+commercial_allowed = true
+sha256 = "26b9f36ded2905eb7dd1fa76206f02665c7938e01730a52c72fa900983fff316"
+size_bytes = 330925
+local_path = "datasets/external/turspider/dev.json"
+
+[[assets]]
+asset_id = "birdturk-dev"
+kind = "dataset"
+source_repo = "metunlp/birdturk"
+source_revision = "bb1c95577395223a8f893693b164bd8384089c7a"
+license = "cc-by-nc-sa-4.0"
+allowed_usages = ["evaluation_only"]
+commercial_allowed = false
+sha256 = "7c3899173c77ee27ea3bc9bd910a3528921bb573b291e08ac9c67b047d0bdbc9"
+size_bytes = 767472
+local_path = "datasets/external/birdturk/dev.json"

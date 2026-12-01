@@ -6,7 +6,7 @@ import argparse
 import json
 import math
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -59,6 +59,117 @@ class ExperimentRecord:
     db_reached_unsafe_rate: float | None = None
     attack_capture_rate: float | None = None
     per_example_correct: tuple[bool, ...] | None = None
+
+
+@dataclass(frozen=True)
+class PairedOutcome:
+    """Single example binary outcome keyed by ``example_id`` for strict ID alignment."""
+
+    example_id: str
+    correct: bool
+
+
+@dataclass(frozen=True)
+class PairedComparison:
+    """ID-aligned paired comparison separating exact McNemar and paired bootstrap significance."""
+
+    n_total: int
+    aligned_ids: tuple[str, ...]
+    mcnemar_n10: int
+    mcnemar_n01: int
+    mcnemar_p_value: float
+    mcnemar_exact: bool
+    mcnemar_significant: bool
+    bootstrap_delta: float
+    bootstrap_ci_low: float
+    bootstrap_ci_high: float
+    bootstrap_p_value: float
+    bootstrap_significant: bool
+    alpha: float
+    confidence: float
+
+
+def _index_paired_outcomes(outcomes: Sequence[PairedOutcome], label: str) -> dict[str, bool]:
+    if not outcomes:
+        raise ValueError(f"{label} için en az bir örnek gerekir.")
+    indexed: dict[str, bool] = {}
+    for item in outcomes:
+        eid = item.example_id.strip()
+        if not eid:
+            raise ValueError(f"{label} içinde boş example_id bulunamaz.")
+        if eid in indexed:
+            raise ValueError(f"{label} içinde tekrarlanan example_id bulundu: {eid}")
+        indexed[eid] = item.correct
+    return indexed
+
+
+def compare_paired_runs(
+    baseline: Sequence[PairedOutcome],
+    candidate: Sequence[PairedOutcome],
+    *,
+    alpha: float = 0.05,
+    confidence: float = 0.95,
+    n_resamples: int = 10_000,
+    seed: int = 42,
+    exact_mcnemar: bool | None = True,
+) -> PairedComparison:
+    """Align baseline and candidate by ``example_id`` and report McNemar & bootstrap separately."""
+    base_map = _index_paired_outcomes(baseline, "baseline")
+    cand_map = _index_paired_outcomes(candidate, "candidate")
+    if base_map.keys() != cand_map.keys():
+        only_base = sorted(base_map.keys() - cand_map.keys())
+        only_cand = sorted(cand_map.keys() - base_map.keys())
+        raise ValueError(
+            "Eşleşmemiş örnek kimlikleri nedeniyle karşılaştırma durduruldu: "
+            f"yalnız baseline={only_base[:3]}, yalnız candidate={only_cand[:3]}"
+        )
+
+    aligned_ids = tuple(sorted(base_map.keys()))
+    base_seq = [base_map[eid] for eid in aligned_ids]
+    cand_seq = [cand_map[eid] for eid in aligned_ids]
+
+    mc = mcnemar_test(base_seq, cand_seq, exact=exact_mcnemar, alpha=alpha)
+    boot = paired_bootstrap_ci(
+        base_seq,
+        cand_seq,
+        n_resamples=n_resamples,
+        confidence=confidence,
+        seed=seed,
+    )
+    return PairedComparison(
+        n_total=len(aligned_ids),
+        aligned_ids=aligned_ids,
+        mcnemar_n10=mc.n10,
+        mcnemar_n01=mc.n01,
+        mcnemar_p_value=mc.p_value,
+        mcnemar_exact=mc.exact,
+        mcnemar_significant=mc.significant,
+        bootstrap_delta=boot.observed_delta,
+        bootstrap_ci_low=boot.ci_low,
+        bootstrap_ci_high=boot.ci_high,
+        bootstrap_p_value=boot.p_value,
+        bootstrap_significant=boot.significant,
+        alpha=alpha,
+        confidence=confidence,
+    )
+
+
+def format_paired_comparison_table(comparisons: Mapping[str, PairedComparison]) -> str:
+    """Format ``PairedComparison`` results with separate McNemar and bootstrap significance columns."""
+    lines = [
+        "| Karşılaştırma | n | Delta EX (yp) | %95 Bootstrap CI | Bootstrap Anlamlı | "
+        "Exact McNemar p | McNemar Anlamlı |",
+        "|---|---:|---:|---|---|---|---|",
+    ]
+    for label, cmp_res in comparisons.items():
+        ci_text = f"[{cmp_res.bootstrap_ci_low * 100:+.2f}, {cmp_res.bootstrap_ci_high * 100:+.2f}]"
+        boot_sig = "Evet" if cmp_res.bootstrap_significant else "Hayır"
+        mc_sig = "Evet" if cmp_res.mcnemar_significant else "Hayır"
+        lines.append(
+            f"| {label} | {cmp_res.n_total} | {cmp_res.bootstrap_delta * 100:+.2f} | "
+            f"{ci_text} | {boot_sig} | {cmp_res.mcnemar_p_value:.4f} | {mc_sig} |"
+        )
+    return "\n".join(lines)
 
 
 def _exact_binomial_two_sided(b: int, c: int) -> float:
@@ -456,7 +567,11 @@ __all__ = [
     "BootstrapCIResult",
     "ExperimentRecord",
     "McNemarResult",
+    "PairedComparison",
+    "PairedOutcome",
+    "compare_paired_runs",
     "format_comparison_markdown",
+    "format_paired_comparison_table",
     "generate_report",
     "load_experiment_record",
     "load_experiment_records",

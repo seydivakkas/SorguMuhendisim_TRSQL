@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+from benchmarks.metrics.audit import (
+    DEFAULT_METRIC_DEFINITIONS,
+    AuditedExampleRecord,
+    AuditedMetricSummary,
+    MetricDefinitionSpec,
+    audit_benchmark_metrics,
+)
 from benchmarks.metrics.execution import (
     ExecutionComparison,
     execute_postgres_readonly,
@@ -27,6 +34,11 @@ from benchmarks.metrics.safety import (
     SafetyRecord,
     is_sql_potentially_unsafe,
 )
+from benchmarks.metrics.schema_linking import (
+    ColumnLinkingCase,
+    LinkingAudit,
+    audit_column_linking,
+)
 from benchmarks.metrics.test_suite import (
     SnapshotExecutor,
     TestSuiteCase,
@@ -47,10 +59,16 @@ from benchmarks.metrics.validity import (
 )
 
 __all__ = [
+    "DEFAULT_METRIC_DEFINITIONS",
     "AbstentionMetrics",
     "AbstentionRecord",
+    "AuditedExampleRecord",
+    "AuditedMetricSummary",
+    "ColumnLinkingCase",
     "ExecutionComparison",
     "ExtractedSchema",
+    "LinkingAudit",
+    "MetricDefinitionSpec",
     "SafetyMetrics",
     "SafetyRecord",
     "SchemaLinkingMetrics",
@@ -60,6 +78,8 @@ __all__ = [
     "TestSuiteItemResult",
     "TestSuiteSummary",
     "ValidityReport",
+    "audit_benchmark_metrics",
+    "audit_column_linking",
     "compute_validity_metrics",
     "evaluate_test_suite",
     "evaluate_test_suite_case",

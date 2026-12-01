@@ -15,6 +15,13 @@ unauthorized table or column exists.
 
 from __future__ import annotations
 
+from backend.auth.attributes import (
+    AbacPolicyEngine,
+    AbacRequest,
+    AbacRule,
+    PolicyDecision,
+)
+from backend.auth.connections import ConnectionGrant, ConnectionRbacPolicy
 from backend.auth.oidc import OIDCAuthProvider, OIDCConfig
 from backend.auth.policies import (
     DEFAULT_PII_DENIED_COLUMNS,
@@ -27,19 +34,37 @@ from backend.auth.policies import (
     load_token_records,
 )
 from backend.auth.provider import StaticAuthProvider
+from backend.auth.schema_scope import scope_schema_v2
 from backend.auth.scoping import scope_schema
+from backend.auth.tenant import (
+    TenantScope,
+    compute_policy_hash,
+    resolve_tenant_scope,
+    scoped_cache_key,
+)
 
 __all__ = [
     "DEFAULT_PII_DENIED_COLUMNS",
+    "AbacPolicyEngine",
+    "AbacRequest",
+    "AbacRule",
+    "ConnectionGrant",
+    "ConnectionRbacPolicy",
     "HashedTokenAuthProvider",
     "OIDCAuthProvider",
     "OIDCConfig",
+    "PolicyDecision",
     "RolePolicy",
     "StaticAuthProvider",
+    "TenantScope",
     "TokenRecord",
+    "compute_policy_hash",
     "hash_token",
     "load_auth_provider",
     "load_role_policies",
     "load_token_records",
+    "resolve_tenant_scope",
     "scope_schema",
+    "scope_schema_v2",
+    "scoped_cache_key",
 ]
