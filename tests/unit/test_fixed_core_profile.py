@@ -24,6 +24,4 @@ def test_fixed_core_rejects_hash_override(monkeypatch: pytest.MonkeyPatch) -> No
 def test_fixed_core_rejects_sqlite_even_in_dev() -> None:
     settings = Settings(model=ModelSettings(fixed_core=True, adapter="llama_cpp"))
     with pytest.raises(ConfigError, match="PostgreSQL"):
-        validate_runtime_config(
-            settings, mode=DeploymentMode.DEVELOPMENT, env={"TRSQL_DB_DIALECT": "sqlite"}
-        )
+        validate_runtime_config(settings, mode=DeploymentMode.DEVELOPMENT, env={"TRSQL_DB_DIALECT": "sqlite"})

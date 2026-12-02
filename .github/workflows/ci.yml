@@ -77,7 +77,25 @@ jobs:
           psql -h 127.0.0.1 -U trsql_admin -d trsql -c "ALTER ROLE nl2sql_reader WITH PASSWORD 'ci_ephemeral_reader_pw';"
           psql -h 127.0.0.1 -U trsql_admin -d trsql -f deployment/postgres/rls.sql
           psql -h 127.0.0.1 -U trsql_admin -d trsql -f deployment/postgres/masking.sql
+          psql -h 127.0.0.1 -U trsql_admin -d trsql -f synthetic_data/schema/fixed_core_acceptance.sql
       - name: Run live PostgreSQL integration tests
         env:
           TRSQL_PG_TEST_DSN: postgresql://nl2sql_reader:ci_ephemeral_reader_pw@127.0.0.1:5432/trsql
         run: pytest -m postgres -q
+
+  fixed-core-frontend:
+    name: Fixed Core frontend regression
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- src/components/ResultChart.test.tsx
