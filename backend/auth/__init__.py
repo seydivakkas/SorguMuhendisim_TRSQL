@@ -21,6 +21,7 @@ from backend.auth.attributes import (
     AbacRule,
     PolicyDecision,
 )
+from backend.auth.capabilities import derive_capabilities
 from backend.auth.connections import ConnectionGrant, ConnectionRbacPolicy
 from backend.auth.oidc import OIDCAuthProvider, OIDCConfig
 from backend.auth.policies import (
@@ -59,6 +60,7 @@ __all__ = [
     "TenantScope",
     "TokenRecord",
     "compute_policy_hash",
+    "derive_capabilities",
     "hash_token",
     "load_auth_provider",
     "load_role_policies",

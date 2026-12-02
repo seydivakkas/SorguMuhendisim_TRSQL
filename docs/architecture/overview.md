@@ -1,8 +1,9 @@
-# TRSQL Mimari Genel Bakış — v1.0 (Modular Stack)
+# TRSQL Mimari Genel Bakış — v2.0 (Modular Stack & Studio V2)
 
-> **Durum:** v1.0 modüler mimari tamamlandı. AR-01–AR-10 araştırma ve geliştirme
-> paketleri doğrultusunda L0–L9 katmanları, sözleşmeler ve kapılar (G1–G5)
-> uçtan uca uygulanmıştır.
+> **Durum:** v1.0 modüler çekirdek (`AR-01–AR-10`) tamamlandı ve **TRSQL 2.0 (Studio V2)**
+> ile fail-closed yetkilendirme, yetenek (capability) kapıları, iki aşamalı HITL
+> plan/onay/yürütme akışı ve 16 rotalı React + TypeScript Studio arayüzü uçtan uca
+> entegre edildi.
 
 ## 1. Vizyon
 
@@ -27,7 +28,8 @@ iş kuralı tanımı, sayısal hesaplama, veritabanı erişimi) deterministik ka
 |---|---|---|
 | v0.1 | Başlangıç mimarisi | Üç diyagramdaki klasik LLM tabanlı Text-to-SQL akışı (Gateway → Schema Analyzer → LLM → Validator → DB). |
 | v0.2 | Research Candidate | Bağımsız katmanlara ayrılmış L0–L9 iskeleti ve AR-01–AR-08 araştırma zemini. |
-| **v1.0** | **Modular Stack** | **Bu doküman.** AR-01–AR-10 bileşenleri (hibrit linking, BM25+Dense+RRF RAG, semantik KPI şablonları, `ComplexityRouter` + oylama, 8 aşamalı L6 doğrulama, PostgreSQL/SQLite, FastAPI + MCP, OpenTelemetry köprüsü, L0 React arayüzü) tamamlandı. |
+| v1.0 | Modular Stack | AR-01–AR-10 bileşenleri (hibrit linking, BM25+Dense+RRF RAG, semantik KPI şablonları, `ComplexityRouter` + oylama, 8 aşamalı L6 doğrulama, PostgreSQL/SQLite, FastAPI + MCP, OpenTelemetry köprüsü, temel React çalışma alanı) tamamlandı. |
+| **v2.0** | **Studio V2 (Bu doküman)** | **`backend/api/studio_v2.py` (`/v2/*`), `backend/core/studio_contracts.py`, yetenek tabanlı RBAC (`backend/auth/capabilities.py`), kalıcı HITL plan/onay/yürütme (`plan_store.py`), yönetişim/denetim/benchmark servisleri (`orchestration/studio_*.py`) ve 16 rotalı Studio V2 arayüzü (`frontend/`) tam entegre edildi.** |
 
 ### Referans donanım
 
@@ -86,29 +88,25 @@ Veritabanına giden tek yol L6 onayı → L7'dir.
 
 ### L0 — Client Layer
 
-Kullanıcının sistemi kullandığı arayüz (`frontend/`, React + TypeScript adayı).
+Kullanıcının sistemi kullandığı çevrimdışı-ilk React + TypeScript arayüzüdür (`frontend/`, React 18.3, TypeScript 5.6, Vite 5.4; haricî CDN bağımlılığı yoktur).
 
-- Türkçe sohbet ekranı
-- SQL sorgu editörü (üretilen SQL'i görme ve düzenleme)
-- Veritabanı bağlantı yönetimi
-- Şema görselleştirme
-- Tablo ve grafik oluşturma (Apache ECharts adayı)
-- Sorgu geçmişi
-- Yönetici paneli (rol, politika, iş kuralı onayı)
+- **Ortak Studio Kabuğu (`frontend/src/shell/`):** `StudioShell`, `TopBar` (API sağlık rozeti, bağlantı seçici, Bearer Token oturumu, yüksek kontrast anahtarı), `LeftNav` (6 gezinme grubu: *Genel, Sorgulama, Veri & Semantik, Analitik, Araştırma, Yönetim*) ve `403`/`404` durum görünümleri (`StatusViews`).
+- **Yetenek Kapılı 16 Rota (`frontend/src/router/routes.ts` & `features/`):** `/overview`, `/workspace`, `/sql`, `/history`, `/connections`, `/schema/explorer`, `/schema/graph`, `/knowledge`, `/metrics-catalog`, `/dashboard`, `/benchmark`, `/experiments/compare`, `/runtime`, `/security`, `/audit`, `/settings`.
+- **Çift Modlu Sorgu Akışı (`WorkspaceFeature`):** Oturum açılmadan `/v1/plan` → HITL tablo önizleme → `/v1/query`; Bearer Token ile oturum açıldığında ise `POST /v2/plans` (`preview_ready`) → `POST /v2/plans/{plan_id}/approve` (`approved`) → `POST /v2/plans/{plan_id}/execute` (`completed`) ve belirsiz sorularda `POST /v2/sessions/{session_id}/turns` HITL netleştirme yaşam döngüsü.
+- **Deterministik Görselleştirme ve Güvenli Dışa Aktarım:** Yalnız sunucu sonuçlarını işleyen SVG grafikler (`ResultChart`), Türkçe sayı biçimli tablo (`ResultTable`), UTF-8 BOM + formül enjeksiyonu korumalı CSV dışa aktarımı ve salt-okunur SQL görüntüleyici (`SqlViewer`). Kırpılmış (`truncated`) dashboard bileşenlerinde yanıltıcı dışa aktarım kilitlenir.
 
-L0 hiçbir güvenlik kararı vermez; her kontrol sunucu tarafında tekrar yapılır.
+L0 hiçbir güvenlik kararı vermez; yetenek kontrolü yalnız menü görünürlüğü içindir — her kontrol sunucu tarafında (`L1`, `L6`, `L7`) yeniden uygulanır.
 
 ### L1 — API & Security Gateway
 
 Kullanıcının kim olduğunu ve hangi verilere erişebileceğini belirler.
 **Bu katman diğer bütün katmanlardan önce çalışır.**
 
-- FastAPI (`backend/api`)
-- Authentication ve RBAC (`backend/auth`)
-- Oturum yönetimi
-- İstek sınırlama (rate limiting)
-- Kullanıcı ve kurum (tenant) izolasyonu
-- Yetkilendirme bağlamı → `AuthContext`
+- **FastAPI Uçları (`backend/api`):**
+  - Çekirdek sorgu, bağlantı, yönetişim ve geri bildirim uçları (`app.py`, `connections.py`, `governance.py`, `feedback.py`) + yerel `mcp_server.py`
+  - **Studio V2 Yönlendiricisi (`studio_v2.py`, `/v2/*`):** `/auth/me`, `/plans` (`approve`, `execute`), `/sessions/{session_id}/turns`, `/connections` (`select`, `schema`, `schema/graph`), `/sql/explain`, `/sql/validate`, `/knowledge` (`transition`), `/metrics-catalog` (`activate`), `/runtime` (`swap`), `/security/policies`, `/security/roles/{role}/max-rows`, `/benchmarks` (`cancel`), `/experiments/compare`, `/audit`, `/metrics`, `/dashboard` (`drilldown`), `/exports`, `/history`, `/settings/release` (`approve`, `rollback`)
+- **Authentication, Yetenekler & RBAC (`backend/auth`):** `oidc.py` (çevrimdışı JWKS doğrulama), `provider.py` (`HashedTokenAuthProvider` / `StaticAuthProvider`), `capabilities.py` (rol/yetenek çözünürlüğü), `policies.py` ve `scoping.py` / `schema_scope.py`
+- **İstek Sınırlama & Güvenlik:** Hız sınırlama (`rate_limit.py`, HTTP 429), yük boyutu denetimi (`413`), fail-closed başlangıç (`bootstrap.py`), kullanıcı ve kurum (`tenant`) izolasyonu → `AuthContext`
 
 Çıktısı `AuthContext` ve **kapsamlı şema**dır: `auth.scope_schema()` kullanıcının
 göremeyeceği tablo, sütun ve FK ilişkilerini şemadan çıkarır. Sonraki katmanlar yalnızca
@@ -308,10 +306,10 @@ Ayrıntılar: [modül haritası](module-map.md) · [veri sözleşmeleri](data-co
 
 | Alan | Kesinleşen teknoloji / modül | İlgili ADR / Paket |
 |---|---|---|
-| Backend | Python ≥ 3.11 + FastAPI + çevrimdışı MCP adaptörü | AR-07, AR-10 |
-| Kimlik Doğrulama | Çevrimdışı OIDC / JWT (`PyJWT[crypto]`, yerel JWKS) + RBAC | [ADR-0011](../adr/0011-offline-oidc-jwt-auth.md) |
-| Frontend | React + TypeScript + Vite (`frontend/`, Apache ECharts) | AR-10 |
-| Veri sözleşmeleri | Pydantic v2 (`backend/core/contracts.py`) | F0 |
+| Backend | Python ≥ 3.11 + FastAPI (`app.py`, `studio_v2.py`) + çevrimdışı MCP adaptörü | AR-07, AR-10, Studio V2 |
+| Kimlik Doğrulama | Çevrimdışı OIDC / JWT (`PyJWT[crypto]`, yerel JWKS) + RBAC + Yetenek (`capabilities.py`) | [ADR-0011](../adr/0011-offline-oidc-jwt-auth.md) |
+| Frontend | React 18.3 + TypeScript 5.6 + Vite 5.4 (`frontend/`, 16 rotalı `StudioShell` + SVG grafikler) | AR-10, Studio V2 |
+| Veri sözleşmeleri | Pydantic v2 (`backend/core/contracts.py`, `studio_contracts.py`) | F0, Studio V2 |
 | Veritabanı erişimi | `DatabaseAdapter` portu (`SQLiteAdapter`, `PostgresAdapter`) | AR-07 |
 | Kurumsal veritabanı | PostgreSQL 16 (salt okunur `nl2sql_reader` + RLS + KVKK maskeleme + `statement_timeout`) | AR-07 |
 | Yerel test veritabanı | SQLite (`mode=ro`, `query_only`, authorizer) | — |
@@ -322,6 +320,6 @@ Ayrıntılar: [modül haritası](module-map.md) · [veri sözleşmeleri](data-co
 | SQL AST | SQLGlot (8 aşamalı doğrulama + `PolicyEngine`) | [ADR-0007](../adr/0007-defense-in-depth-sql-security.md) |
 | Çoklu RAG & Değerler | `BM25Retriever` + `DenseRetriever` (`bge-m3-q8_0`) + `ValueLinker` (MinHash-LSH) + Ağırlıklı RRF (zorunlu FAISS yok) | [ADR-0014](../adr/0014-hybrid-rag-and-no-mandatory-faiss.md) |
 | Semantik Katman & Eğitim | Deterministik KPI şablonları (`D8`) · `D7` ince ayarı `uygulanmadı` (`synthetic_data/` eval-izole) | [ADR-0017](../adr/0017-no-d7-finetune-and-deterministic-kpi-templates.md) |
-| Test altyapısı | Pytest (`unit`, `security`, `integration`, `architecture`, `postgres`, `gpu`) + `mypy --strict` + `ruff` | — |
-| Benchmark & Observability | `benchmarks/` D0–D8 koşucuları + `MetricsCollector` (korumalı OpenTelemetry köprüsü) | AR-08 |
-| Dağıtım | `deployment/` (Docker Compose + model SHA-256 doğrulama + kurulum betikleri) | AR-10 |
+| Test altyapısı | Pytest (`unit`, `security`, `integration`, `e2e`, `architecture`, `postgres`, `gpu`) + `mypy --strict` + `ruff` + Vitest (`unit` + `e2e`) | — |
+| Benchmark & Observability | `benchmarks/` D0–D8 koşucuları + `MetricsCollector` + Studio V2 denetim/kıyaslama servisleri (`orchestration/studio_*.py`) | AR-08, Studio V2 |
+| Dağıtım | `deployment/` (Docker Compose + model SHA-256 doğrulama + `frontend/nginx.conf`) | AR-10 |

@@ -213,6 +213,46 @@ class Pipeline:
             or (router.settings.grammar_constrained if router is not None else False)
         )
 
+    @property
+    def stages(self) -> PipelineStages:
+        return self._s
+
+    @property
+    def schema(self) -> SchemaSnapshot:
+        return self._schema
+
+    @property
+    def audit(self) -> AuditLogger:
+        return self._audit
+
+    @property
+    def retry_settings(self) -> RetrySettings:
+        return self._retry
+
+    @property
+    def router(self) -> ComplexityRouter | None:
+        return self._router
+
+    @property
+    def semantic_layer(self) -> SemanticLayer | None:
+        return self._semantic_layer
+
+    @property
+    def metrics(self) -> MetricsCollector | None:
+        return self._metrics
+
+    @property
+    def today_fn(self) -> Callable[[], date] | None:
+        return self._today
+
+    @property
+    def fail_closed_input_guard(self) -> bool:
+        return self._fail_closed_input_guard
+
+    @property
+    def grammar_constrained(self) -> bool:
+        return self._grammar_constrained
+
     def _record_latency(self, stage: str, started: float) -> None:
         if self._metrics is not None:
             self._metrics.record_stage_latency(stage, (time.perf_counter() - started) * 1000.0)

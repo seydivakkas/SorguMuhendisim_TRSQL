@@ -42,10 +42,10 @@ export function History({ view, onReloadItem, onClearCache, onLogout }: HistoryP
 
   return (
     <section className="history-panel" aria-label="Sorgu Geçmişi" role="region">
-      <header>
+      <div className="history-header">
         <h2>Sorgu Geçmişi</h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       {sessionRevokedOrLoggedOut && (
         <p role="alert" data-testid="history-cache-cleared">
@@ -58,7 +58,7 @@ export function History({ view, onReloadItem, onClearCache, onLogout }: HistoryP
           Önbelleği Temizle
         </button>
         <button type="button" data-testid="history-logout-btn" onClick={handleLogout}>
-          Güvenli Çıkış (Önbelleği Sil)
+          Oturumu Sonlandır (Önbelleği Sil)
         </button>
       </div>
 

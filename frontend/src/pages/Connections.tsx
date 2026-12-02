@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ConnectionView } from "../types/contracts";
 
 interface ConnectionsProps {
@@ -9,19 +9,35 @@ interface ConnectionsProps {
     dialect: string;
     secretRef: string;
   }) => void;
+  readonly externalError?: string | null;
 }
 
-export function Connections({ view, onSelectConnection, onSubmitCreate }: ConnectionsProps) {
+export function Connections({
+  view,
+  onSelectConnection,
+  onSubmitCreate,
+  externalError,
+}: ConnectionsProps) {
   const [selectedId, setSelectedId] = useState<string>(view?.activeConnectionId ?? "");
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [draftId, setDraftId] = useState("");
   const [draftDialect, setDraftDialect] = useState("postgres");
   const [draftSecretRef, setDraftSecretRef] = useState("");
 
+  useEffect(() => {
+    setSelectedId(view?.activeConnectionId ?? "");
+    setSelectionError(null);
+  }, [view?.activeConnectionId, view?.connections]);
+
   if (!view) {
     return (
       <section className="connections-panel" aria-label="Bağlantı Yönetimi" role="region">
         <h2>Veritabanı Bağlantıları</h2>
+        {externalError && (
+          <p role="alert" data-testid="connection-selection-error">
+            {externalError}
+          </p>
+        )}
         <p data-testid="connections-empty">Kayıtlı bağlantı verisi yok</p>
       </section>
     );
@@ -55,18 +71,18 @@ export function Connections({ view, onSelectConnection, onSubmitCreate }: Connec
 
   return (
     <section className="connections-panel" aria-label="Bağlantı Yönetimi" role="region">
-      <header className="connections-header">
+      <div className="connections-header">
         <h2>Veritabanı Bağlantıları</h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <div data-testid="active-connection-id">
         Seçili Bağlantı: <strong>{selectedId || "Seçilmedi"}</strong>
       </div>
 
-      {selectionError && (
+      {(externalError || selectionError) && (
         <p role="alert" data-testid="connection-selection-error">
-          {selectionError}
+          {externalError ?? selectionError}
         </p>
       )}
 

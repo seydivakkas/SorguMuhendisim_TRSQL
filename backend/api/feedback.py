@@ -7,9 +7,10 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from backend.api.rate_limit import RateLimiter
 from backend.core import AuthContext, AuthorizationError, Contract, SecurityViolation
 from backend.observability import mask_sensitive
 
@@ -100,20 +101,59 @@ class FeedbackReviewQueue:
             return tuple(r for r in self._records if r.tenant_id == auth.tenant_id)
 
 
+def _extract_bearer(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    if authorization[:7].lower() == "bearer ":
+        return authorization[7:].strip() or None
+    return None
+
+
 def create_feedback_router(
     queue: FeedbackReviewQueue,
     *,
     authenticate: object,
+    auth_failure_limiter: RateLimiter | None = None,
 ) -> APIRouter:
     """Create authenticated feedback review routes scoped to caller tenant."""
     router = APIRouter(prefix="/v1/feedback", tags=["feedback"])
 
-    def _current_auth(authorization: str | None = Header(default=None)) -> AuthContext:
+    def _current_auth(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> AuthContext:
+        client_key = f"auth-fail:{request.client.host if request.client else 'unknown'}"
+        if auth_failure_limiter is not None:
+            wait = auth_failure_limiter.retry_after(client_key)
+            if wait is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Çok fazla başarısız kimlik doğrulama denemesi; lütfen daha sonra tekrar deneyin.",
+                    headers={"Retry-After": str(wait)},
+                )
+        token = _extract_bearer(authorization)
+        if token is None:
+            if auth_failure_limiter is not None:
+                auth_failure_limiter.check(client_key)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Yetkilendirme başlığı eksik.",
+            )
         auth_fn = getattr(authenticate, "authenticate", None)
         if callable(auth_fn):
-            ctx = auth_fn(authorization)
+            try:
+                ctx = auth_fn(token)
+            except AuthorizationError as exc:
+                if auth_failure_limiter is not None:
+                    auth_failure_limiter.check(client_key)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=str(exc),
+                ) from exc
             if isinstance(ctx, AuthContext):
                 return ctx
+        if auth_failure_limiter is not None:
+            auth_failure_limiter.check(client_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Kimlik doğrulama gerekiyor.",

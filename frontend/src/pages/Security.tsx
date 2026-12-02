@@ -1,15 +1,32 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { PolicyView } from "../types/contracts";
 
 interface SecurityProps {
   readonly view: PolicyView | null;
   readonly onUpdateRoleMaxRows?: (roleName: string, nextMaxRows: number) => void;
+  readonly externalError?: string | null;
 }
 
-export function Security({ view, onUpdateRoleMaxRows }: SecurityProps) {
+export function Security({ view, onUpdateRoleMaxRows, externalError }: SecurityProps) {
   const [selectedRole, setSelectedRole] = useState<string>(view?.roles[0]?.roleName ?? "");
   const [maxRowsDraft, setMaxRowsDraft] = useState<string>("500");
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFeedback(null);
+  }, [view]);
+
+  useEffect(() => {
+    if (!view || view.roles.length === 0) {
+      setSelectedRole("");
+      return;
+    }
+    const stillValid = view.roles.some((r) => r.roleName === selectedRole);
+    const nextRole = stillValid ? selectedRole : view.roles[0].roleName;
+    if (!stillValid) {
+      setSelectedRole(nextRole);
+    }
+  }, [view, selectedRole]);
 
   if (!view) {
     return (
@@ -26,25 +43,31 @@ export function Security({ view, onUpdateRoleMaxRows }: SecurityProps) {
       setFeedback("Yönetici rolü olmadan politika güncellenemez (sunucu zorunlu doğrulaması).");
       return;
     }
-    const parsed = Number.parseInt(maxRowsDraft, 10);
-    if (!Number.isFinite(parsed) || parsed < 1 || !selectedRole) {
+    const trimmed = maxRowsDraft.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      setFeedback("Maksimum satır pozitif bir tam sayı olmalıdır.");
       return;
     }
-    setFeedback(`Sunucu politika güncellemesi istendi: ${selectedRole} (${parsed} satır)`);
+    const parsed = Number.parseInt(trimmed, 10);
+    if (!Number.isSafeInteger(parsed) || parsed < 1 || !selectedRole) {
+      setFeedback("Maksimum satır pozitif bir tam sayı olmalıdır.");
+      return;
+    }
+    setFeedback(null);
     onUpdateRoleMaxRows?.(selectedRole, parsed);
   };
 
   return (
     <section className="security-panel" aria-label="Güvenlik ve Roller" role="region">
-      <header className="security-header">
+      <div className="security-header">
         <h2>Güvenlik ve Roller</h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
         <p data-testid="server-authoritative-banner">{view.serverAuthoritativeNotice}</p>
-      </header>
+      </div>
 
-      {feedback && (
+      {(externalError || feedback) && (
         <p role="alert" data-testid="security-feedback">
-          {feedback}
+          {externalError ?? feedback}
         </p>
       )}
 

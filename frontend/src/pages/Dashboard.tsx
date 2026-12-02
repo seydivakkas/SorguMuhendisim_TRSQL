@@ -22,14 +22,16 @@ export function Dashboard({
     );
   }
 
+  const hasTruncatedWidget = view.widgets.some((w) => w.truncated);
+
   return (
     <section className="dashboard-panel" aria-label="Analitik Dashboard" role="region">
-      <header>
+      <div className="dashboard-header">
         <h2>
           {view.title} (v{view.version})
         </h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <p data-testid="dashboard-provenance">
         Kaynak İzi · Plan: <code>{view.planHash.slice(0, 12)}…</code> · Şema:{" "}
@@ -97,7 +99,7 @@ export function Dashboard({
         <button
           type="button"
           data-testid="dashboard-export-csv-btn"
-          disabled={!view.canExport}
+          disabled={!view.canExport || hasTruncatedWidget}
           onClick={() => onExportCsv?.(view.dashboardId)}
         >
           CSV İndir
@@ -105,7 +107,7 @@ export function Dashboard({
         <button
           type="button"
           data-testid="dashboard-export-pdf-btn"
-          disabled={!view.canExport}
+          disabled={!view.canExport || hasTruncatedWidget}
           onClick={() => onExportPdf?.(view.dashboardId)}
         >
           PDF İndir

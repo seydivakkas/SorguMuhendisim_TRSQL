@@ -416,6 +416,14 @@ class PostgresAdapter:
             rows = cur.fetchmany(query.max_rows + 1)
             desc = cur.description or ()
             columns = tuple(str(d.name if hasattr(d, "name") else d[0]) for d in desc)
+            truncated = len(rows) > query.max_rows
+            if not truncated and len(rows) == query.max_rows and query.probe_sql:
+                try:
+                    cur.execute(query.probe_sql)
+                    probe_rows = cur.fetchmany(query.max_rows + 1)
+                    truncated = len(probe_rows) > query.max_rows
+                except Exception:
+                    truncated = False
         except ExecutionError:
             raise
         except Exception as exc:
@@ -426,10 +434,46 @@ class PostgresAdapter:
             finally:
                 conn.close()
 
-        truncated = len(rows) > query.max_rows
         return ExecutionResult(
             columns=columns,
             rows=tuple(tuple(r) for r in rows[: query.max_rows]),
             truncated=truncated,
             elapsed_ms=(time.perf_counter() - started) * 1000,
         )
+
+    def explain(
+        self,
+        query: ApprovedQuery,
+        *,
+        auth: AuthContext | None = None,
+    ) -> str:
+        """Return non-executing ``EXPLAIN (FORMAT JSON)`` output without ANALYZE."""
+        if query.dialect is not Dialect.POSTGRES:
+            raise ExecutionError("Sorgu diyalekti PostgreSQL değil")
+        identity = auth if auth is not None else query.auth
+        eff_user = identity.user_id if identity is not None else self._user_id
+        eff_tenant = identity.tenant_id if identity is not None else self._tenant_id
+        conn = self._connect()
+        try:
+            cur = conn.cursor()
+            self._configure_transaction(
+                cur,
+                timeout_ms=query.timeout_ms,
+                user_id=eff_user,
+                tenant_id=eff_tenant,
+            )
+            cur.execute(f"EXPLAIN (FORMAT JSON) {query.sql}")
+            plan_rows = cur.fetchall()
+            if not plan_rows:
+                raise ExecutionError("EXPLAIN (FORMAT JSON) sonucu boş döndü")
+            raw_plan = plan_rows[0][0]
+            return raw_plan if isinstance(raw_plan, str) else json.dumps(raw_plan, ensure_ascii=False)
+        except ExecutionError:
+            raise
+        except Exception as exc:
+            raise ExecutionError("PostgreSQL EXPLAIN planı oluşturulamadı") from exc
+        finally:
+            try:
+                conn.rollback()
+            finally:
+                conn.close()

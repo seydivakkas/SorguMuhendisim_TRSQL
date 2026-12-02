@@ -10,7 +10,7 @@ from backend.policy_engine.disclosure import (
     DisclosureGuard,
     DisclosurePolicy,
 )
-from backend.policy_engine.engine import PolicyEngine
+from backend.policy_engine.engine import PolicyEngine, build_drilldown_sql, extract_sql_table_names
 from backend.policy_engine.export import (
     DataClassification,
     ExportFormat,
@@ -31,5 +31,7 @@ __all__ = [
     "ExportPolicyEnforcer",
     "ExportRequest",
     "PolicyEngine",
+    "build_drilldown_sql",
     "enforce_db_cost_quota",
+    "extract_sql_table_names",
 ]

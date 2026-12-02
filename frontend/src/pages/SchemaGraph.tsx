@@ -2,9 +2,10 @@ import type { SchemaGraphView } from "../types/contracts";
 
 interface SchemaGraphProps {
   readonly graph: SchemaGraphView | null;
+  readonly onInspectTable?: (qualifiedName: string) => void;
 }
 
-export function SchemaGraph({ graph }: SchemaGraphProps) {
+export function SchemaGraph({ graph, onInspectTable }: SchemaGraphProps) {
   if (!graph) {
     return (
       <section className="schema-graph-panel" aria-label="ER Şema Diyagramı" role="region">
@@ -30,33 +31,52 @@ export function SchemaGraph({ graph }: SchemaGraphProps) {
 
   return (
     <section className="schema-graph-panel" aria-label="ER Şema Diyagramı" role="region">
-      <header className="schema-graph-header">
+      <div className="schema-graph-header">
         <h2>Varlık-İlişki (ER) Diyagramı</h2>
         {graph.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
         <small data-testid="schema-graph-scope">
           Bağlantı: {graph.connectionId} · Kapsam: {graph.scopeHash.slice(0, 12)}
         </small>
-      </header>
-
-      <div className="schema-graph-nodes" data-testid="schema-graph-nodes">
-        {visibleNodes.map((node) => (
-          <article
-            key={node.qualifiedName}
-            className="schema-node-card"
-            data-testid={`graph-node-${node.qualifiedName}`}
-          >
-            <h3>{node.qualifiedName}</h3>
-            <ul>
-              {node.columns.map((col) => (
-                <li key={col.name}>
-                  {col.name}: {col.dataType}
-                  {col.isPrimaryKey ? " [PK]" : ""}
-                </li>
-              ))}
-            </ul>
-          </article>
-        ))}
       </div>
+
+      {visibleNodes.length === 0 ? (
+        <p data-testid="schema-graph-empty">
+          Kapsamlı şema verisi yok (düğüm bulunamadı).
+        </p>
+      ) : (
+        <div className="schema-graph-nodes" data-testid="schema-graph-nodes">
+          {visibleNodes.map((node) => (
+            <article
+              key={node.qualifiedName}
+              className="schema-node-card"
+              data-testid={`graph-node-${node.qualifiedName}`}
+            >
+              <div className="card-header">
+                <h3>{node.qualifiedName}</h3>
+                <a
+                  href="/schema/explorer"
+                  onClick={(e) => {
+                    if (onInspectTable) {
+                      e.preventDefault();
+                      onInspectTable(node.qualifiedName);
+                    }
+                  }}
+                >
+                  Gezginde Aç
+                </a>
+              </div>
+              <ul>
+                {node.columns.map((col) => (
+                  <li key={col.name}>
+                    {col.name}: {col.dataType}
+                    {col.isPrimaryKey ? " [PK]" : ""}
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      )}
 
       <ul className="schema-graph-edges" data-testid="schema-graph-edges">
         {visibleEdges.map((edge) => (

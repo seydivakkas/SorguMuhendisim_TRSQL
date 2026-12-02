@@ -2,6 +2,8 @@ import type { ComponentStatus, HealthView } from "../types/contracts";
 
 interface OverviewProps {
   readonly health: HealthView | null;
+  readonly onRefresh?: () => void;
+  readonly loading?: boolean;
 }
 
 const STATUS_LABELS: Record<ComponentStatus, string> = {
@@ -38,7 +40,7 @@ function formatTimestamp(iso: string | null | undefined): string {
   return parsed.toLocaleString("tr-TR");
 }
 
-export function Overview({ health }: OverviewProps) {
+export function Overview({ health, onRefresh, loading }: OverviewProps) {
   const readyText = formatReadiness(health?.ready);
   const overallText = formatStatusLabel(health?.status);
   const queueText =
@@ -55,12 +57,25 @@ export function Overview({ health }: OverviewProps) {
       aria-label="Sistem Genel Kontrol Paneli"
       role="region"
     >
-      <header className="overview-header">
+      <div className="overview-header">
         <h2>Genel Kontrol Paneli</h2>
-        {health?.isSyntheticFixture && (
-          <span className="badge warn">Sentetik Test Verisi</span>
-        )}
-      </header>
+        <div className="input-row">
+          {health?.isSyntheticFixture && (
+            <span className="badge warn">Sentetik Test Verisi</span>
+          )}
+          {onRefresh && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onRefresh}
+              disabled={loading}
+              data-testid="overview-refresh-btn"
+            >
+              Sağlığı Yenile
+            </button>
+          )}
+        </div>
+      </div>
 
       <div className="overview-cards">
         <div className="overview-card" data-testid="overview-readiness">

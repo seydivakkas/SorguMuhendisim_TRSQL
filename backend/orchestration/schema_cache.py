@@ -81,6 +81,19 @@ class TenantSchemaCache:
                 self._store.pop(k, None)
             return len(stale_keys)
 
+    def invalidate_tenant(self, tenant_id: str) -> int:
+        """Remove all cached entries belonging to ``tenant_id``."""
+        with self._lock:
+            keys = [k for k in self._store if k.tenant_id == tenant_id]
+            for k in keys:
+                self._store.pop(k, None)
+            return len(keys)
+
+    def clear(self) -> None:
+        """Remove all cached entries (e.g., after a global role policy revision)."""
+        with self._lock:
+            self._store.clear()
+
 
 __all__ = [
     "CacheKey",

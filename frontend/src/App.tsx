@@ -1,320 +1,268 @@
-import { useCallback, useEffect, useState } from "react";
-import { fetchHealth, previewPlan, submitQuery, TrsqlApiError } from "./api/client";
-import { ClarificationPanel } from "./components/ClarificationPanel";
-import { Header, type HealthState } from "./components/Header";
-import { HistorySidebar } from "./components/HistorySidebar";
-import { HitlTableConfirmation } from "./components/HitlTableConfirmation";
-import { QueryBox } from "./components/QueryBox";
-import { ResultChart } from "./components/ResultChart";
-import { ResultTable } from "./components/ResultTable";
-import { SqlViewer } from "./components/SqlViewer";
-import { StatusBanner } from "./components/StatusBanner";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchHealth, fetchReadyWithStatus } from "./api/client";
 import {
-  OutcomeStatus,
-  type ConnectionOption,
-  type PipelineOutcome,
-  type PlanPreview,
-  type QueryHistoryEntry,
+  ConnectionsFeature,
+  HistoryFeature,
+  SchemaExplorerFeature,
+  SchemaGraphFeature,
+  SqlEditorFeature,
+} from "./features/DataAndSchemaFeatures";
+import {
+  DashboardFeature,
+  KnowledgeFeature,
+  MetricsFeature,
+} from "./features/GovernanceAndAnalyticsFeatures";
+import {
+  AuditFeature,
+  BenchmarkFeature,
+  CompareFeature,
+  RuntimeFeature,
+  SecurityFeature,
+  SettingsFeature,
+} from "./features/OpsAndResearchFeatures";
+import { OverviewFeature } from "./features/OverviewFeature";
+import {
+  WorkspaceFeature,
+  type StudioWorkspaceBridge,
+} from "./features/WorkspaceFeature";
+import { RouteGuard } from "./router/RouteGuard";
+import { RouterProvider, useRouter } from "./router/Router";
+import { StudioShell } from "./shell/StudioShell";
+import { DEFAULT_CONNECTIONS, type HealthPillStatus } from "./shell/TopBar";
+import { ScopeProvider, useScope } from "./state/ScopeProvider";
+import type {
+  ApprovalTokenV2,
+  AuthIdentity,
+  PipelineOutcome,
+  PlanV2Preview,
 } from "./types/contracts";
 
-const DEFAULT_CONNECTIONS: readonly ConnectionOption[] = [
-  { id: "demo", label: "demo (Yerel SQLite / Demo)", description: "Sentetik demo şeması" },
-  {
-    id: "erp_onprem",
-    label: "erp_onprem (PostgreSQL 16)",
-    description: "Kurum içi salt okunur ERP veritabanı",
-  },
-  {
-    id: "erp_raporlama",
-    label: "erp_raporlama (Analitik)",
-    description: "Raporlama replikası",
-  },
-];
+function StudioRouteContent() {
+  const { route, navigate } = useRouter();
+  const { connectionId, setConnectionId, authStatus, onScopePurge } =
+    useScope();
 
-const DEFAULT_API_BASE =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) || "/api";
-
-export function App() {
-  const [connectionId, setConnectionId] = useState<string>("demo");
-  const [token, setToken] = useState<string>("");
-  const [apiBaseUrl, setApiBaseUrl] = useState<string>(DEFAULT_API_BASE);
-  const [healthState, setHealthState] = useState<HealthState>("checking");
-  const [healthDetail, setHealthDetail] = useState<string>("");
-
-  const [question, setQuestion] = useState<string>("");
-  const [activeQuestion, setActiveQuestion] = useState<string>("");
-  const [hitlEnabled, setHitlEnabled] = useState<boolean>(true);
-  const [pendingPreflightQuestion, setPendingPreflightQuestion] = useState<
-    string | null
-  >(null);
-  const [planPreview, setPlanPreview] = useState<PlanPreview | null>(null);
-  const [isPlanLoading, setIsPlanLoading] = useState<boolean>(false);
-  const [planError, setPlanError] = useState<string | null>(null);
-
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [outcome, setOutcome] = useState<PipelineOutcome | null>(null);
-  const [clientError, setClientError] = useState<string | null>(null);
-  const [reportConfirmedIds, setReportConfirmedIds] = useState<
-    Record<string, boolean>
-  >({});
-
-  const [history, setHistory] = useState<QueryHistoryEntry[]>([]);
-  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(
+  const [questionDraft, setQuestionDraft] = useState<string>("");
+  const [activePlan, setActivePlanState] = useState<PlanV2Preview | null>(null);
+  const [activeApproval, setActiveApproval] =
+    useState<ApprovalTokenV2 | null>(null);
+  const [activeOutcome, setActiveOutcome] = useState<PipelineOutcome | null>(
     null,
   );
+  const preserveQuestionRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    return onScopePurge(() => {
+      setActivePlanState(null);
+      setActiveApproval(null);
+      setActiveOutcome(null);
+      if (preserveQuestionRef.current) {
+        preserveQuestionRef.current = false;
+      } else {
+        setQuestionDraft("");
+      }
+    });
+  }, [onScopePurge]);
+
+  useEffect(() => {
+    if (authStatus !== "authenticated") {
+      setActivePlanState(null);
+      setActiveApproval(null);
+      setActiveOutcome(null);
+    }
+  }, [authStatus]);
+
+  const setActivePlan = useCallback(
+    (plan: PlanV2Preview | null, sourceQuestion?: string) => {
+      setActivePlanState(plan);
+      if (sourceQuestion !== undefined) {
+        setQuestionDraft(sourceQuestion);
+      }
+    },
+    [],
+  );
+
+  const handleReloadFromHistory = useCallback(
+    (question: string, targetConnectionId: string) => {
+      setActivePlanState(null);
+      setActiveApproval(null);
+      setActiveOutcome(null);
+      setQuestionDraft(question);
+      if (targetConnectionId && targetConnectionId !== connectionId) {
+        preserveQuestionRef.current = true;
+        setConnectionId(targetConnectionId);
+      }
+      navigate("/workspace");
+    },
+    [connectionId, navigate, setConnectionId],
+  );
+
+  const handleOpenDrilldownPlan = useCallback((plan: PlanV2Preview) => {
+    setActivePlanState(plan);
+    setActiveApproval(null);
+    setActiveOutcome(null);
+  }, []);
+
+  const bridge: StudioWorkspaceBridge = {
+    questionDraft,
+    setQuestionDraft,
+    activePlan,
+    setActivePlan,
+    activeApproval,
+    setActiveApproval,
+    activeOutcome,
+    setActiveOutcome,
+  };
+
+  switch (route.id) {
+    case "overview":
+      return <OverviewFeature />;
+    case "workspace":
+      return <WorkspaceFeature bridge={bridge} />;
+    case "sql":
+      return <SqlEditorFeature bridge={bridge} />;
+    case "history":
+      return <HistoryFeature onReloadQuestion={handleReloadFromHistory} />;
+    case "connections":
+      return <ConnectionsFeature />;
+    case "schema_explorer":
+      return <SchemaExplorerFeature />;
+    case "schema_graph":
+      return <SchemaGraphFeature />;
+    case "knowledge":
+      return <KnowledgeFeature />;
+    case "metrics_catalog":
+      return <MetricsFeature />;
+    case "dashboard":
+      return (
+        <DashboardFeature onOpenDrilldownPlan={handleOpenDrilldownPlan} />
+      );
+    case "benchmark":
+      return <BenchmarkFeature />;
+    case "compare":
+      return <CompareFeature />;
+    case "runtime":
+      return <RuntimeFeature />;
+    case "security":
+      return <SecurityFeature />;
+    case "audit":
+      return <AuditFeature />;
+    case "settings":
+      return <SettingsFeature />;
+    case "forbidden":
+    case "not_found":
+      return null;
+  }
+}
+
+function StudioAppContainer() {
+  const { apiBaseUrl, contextEpoch, registerAbort, isCurrentScope } =
+    useScope();
+  const [healthStatus, setHealthStatus] =
+    useState<HealthPillStatus>("checking");
+  const [healthDetail, setHealthDetail] = useState<string>("");
 
   const checkHealth = useCallback(async () => {
-    setHealthState("checking");
+    const capturedEpoch = contextEpoch;
+    const signal = registerAbort("shell-health");
+    setHealthStatus("checking");
+
     try {
-      const res = await fetchHealth(apiBaseUrl);
-      if (res.status === "ok") {
-        setHealthState("online");
-        setHealthDetail("Sunucu /health yanıtı: ok");
-      } else {
-        setHealthState("offline");
+      const res = await fetchHealth(apiBaseUrl, signal);
+      if (signal.aborted || !isCurrentScope(capturedEpoch)) {
+        return;
+      }
+      if (res.status !== "ok") {
+        setHealthStatus("offline");
         setHealthDetail(`Beklenmeyen durum: ${res.status}`);
+        return;
+      }
+
+      try {
+        const readySignal = registerAbort("shell-ready");
+        const { httpStatus, readiness } = await fetchReadyWithStatus(
+          apiBaseUrl,
+          readySignal,
+        );
+        if (readySignal.aborted || !isCurrentScope(capturedEpoch)) {
+          return;
+        }
+        if (httpStatus === 200 && readiness.ready) {
+          setHealthStatus("online_ready");
+          setHealthDetail("Sunucu /health ve /ready yanıtları hazır.");
+        } else {
+          setHealthStatus("online_not_ready");
+          setHealthDetail(
+            `Sunucu /health ok, /ready hazır değil (${httpStatus}).`,
+          );
+        }
+      } catch {
+        if (isCurrentScope(capturedEpoch)) {
+          setHealthStatus("online_health_only");
+          setHealthDetail("Sunucu /health yanıtı: ok");
+        }
       }
     } catch (err) {
-      setHealthState("offline");
+      if (
+        signal.aborted ||
+        (err instanceof DOMException && err.name === "AbortError")
+      ) {
+        return;
+      }
+      if (!isCurrentScope(capturedEpoch)) {
+        return;
+      }
+      setHealthStatus("offline");
       setHealthDetail(
         err instanceof Error ? err.message : "API sağlık kontrolü başarısız",
       );
     }
-  }, [apiBaseUrl]);
+  }, [apiBaseUrl, contextEpoch, isCurrentScope, registerAbort]);
 
   useEffect(() => {
     void checkHealth();
   }, [checkHealth]);
 
-  const executeQuery = useCallback(
-    async (queryText: string) => {
-      const cleaned = queryText.trim();
-      if (!cleaned) {
-        return;
-      }
-      setIsLoading(true);
-      setClientError(null);
-      setPendingPreflightQuestion(null);
-      setPlanPreview(null);
-      setPlanError(null);
-      setActiveQuestion(cleaned);
-
-      try {
-        const result = await submitQuery(apiBaseUrl, token, {
-          question: cleaned,
-          connection_id: connectionId.trim() || "demo",
-        });
-        setOutcome(result);
-
-        const nowLabel = new Date().toLocaleTimeString("tr-TR", {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        });
-        const entry: QueryHistoryEntry = {
-          id: result.request_id,
-          timestamp: nowLabel,
-          question: cleaned,
-          connectionId: connectionId.trim() || "demo",
-          outcome: result,
-        };
-        setHistory((prev) => [entry, ...prev.slice(0, 49)]);
-        setSelectedHistoryId(entry.id);
-      } catch (err) {
-        setOutcome(null);
-        if (err instanceof TrsqlApiError) {
-          setClientError(err.message);
-        } else {
-          setClientError("Sorgu gönderilirken beklenmeyen bir hata oluştu.");
-        }
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [apiBaseUrl, connectionId, token],
-  );
-
-  const loadPlanPreflight = useCallback(
-    async (queryText: string) => {
-      setClientError(null);
-      setPendingPreflightQuestion(queryText);
-      setPlanPreview(null);
-      setPlanError(null);
-      setIsPlanLoading(true);
-      try {
-        const plan = await previewPlan(apiBaseUrl, token, {
-          question: queryText,
-          connection_id: connectionId.trim() || "demo",
-        });
-        setPlanPreview(plan);
-      } catch (err) {
-        setPlanError(
-          err instanceof TrsqlApiError
-            ? err.message
-            : "Plan önizlemesi alınırken beklenmeyen bir hata oluştu.",
-        );
-      } finally {
-        setIsPlanLoading(false);
-      }
-    },
-    [apiBaseUrl, connectionId, token],
-  );
-
-  const handleQuerySubmit = () => {
-    const cleaned = question.trim();
-    if (!cleaned) {
-      return;
-    }
-    if (hitlEnabled) {
-      void loadPlanPreflight(cleaned);
-    } else {
-      void executeQuery(cleaned);
-    }
-  };
-
-  const handleSelectHistory = (entry: QueryHistoryEntry) => {
-    setSelectedHistoryId(entry.id);
-    setQuestion(entry.question);
-    setActiveQuestion(entry.question);
-    setConnectionId(entry.connectionId);
-    setOutcome(entry.outcome);
-    setClientError(null);
-    setPendingPreflightQuestion(null);
-    setPlanPreview(null);
-    setPlanError(null);
-  };
-
-  const toggleReportConfirmed = (requestId: string) => {
-    setReportConfirmedIds((prev) => ({
-      ...prev,
-      [requestId]: !prev[requestId],
-    }));
-  };
-
   return (
-    <div className="app-shell">
-      <Header
-        connections={DEFAULT_CONNECTIONS}
-        connectionId={connectionId}
-        onConnectionChange={setConnectionId}
-        token={token}
-        onTokenChange={setToken}
-        apiBaseUrl={apiBaseUrl}
-        onApiBaseUrlChange={setApiBaseUrl}
-        healthState={healthState}
-        healthDetail={healthDetail}
-        onRefreshHealth={() => void checkHealth()}
-      />
+    <StudioShell
+      connections={DEFAULT_CONNECTIONS}
+      healthStatus={healthStatus}
+      healthDetail={healthDetail}
+      onRefreshHealth={() => void checkHealth()}
+    >
+      <RouteGuard>
+        <StudioRouteContent />
+      </RouteGuard>
+    </StudioShell>
+  );
+}
 
-      <main className="workspace">
-        <HistorySidebar
-          items={history}
-          selectedId={selectedHistoryId}
-          onSelect={handleSelectHistory}
-          onClear={() => {
-            setHistory([]);
-            setSelectedHistoryId(null);
-          }}
-        />
+export interface AppProps {
+  readonly initialPath?: string;
+  readonly isProduction?: boolean;
+  readonly initialActor?: AuthIdentity | null;
+  readonly initialToken?: string;
+  readonly autoFetchIdentity?: boolean;
+}
 
-        <div className="main-column">
-          <QueryBox
-            question={question}
-            onQuestionChange={(val) => {
-              setQuestion(val);
-              if (pendingPreflightQuestion !== null) {
-                setPendingPreflightQuestion(null);
-                setPlanPreview(null);
-                setPlanError(null);
-              }
-            }}
-            onSubmit={handleQuerySubmit}
-            isLoading={isLoading}
-            hitlEnabled={hitlEnabled}
-            onHitlToggle={setHitlEnabled}
-          />
-
-          {pendingPreflightQuestion && (
-            <HitlTableConfirmation
-              mode="preflight"
-              question={pendingPreflightQuestion}
-              connectionId={connectionId.trim() || "demo"}
-              isLoading={isLoading}
-              planPreview={planPreview}
-              isPlanLoading={isPlanLoading}
-              planError={planError}
-              onApprove={() => void executeQuery(pendingPreflightQuestion)}
-              onCancel={() => {
-                setPendingPreflightQuestion(null);
-                setPlanPreview(null);
-                setPlanError(null);
-              }}
-            />
-          )}
-
-          <StatusBanner
-            outcome={outcome ?? undefined}
-            clientError={clientError}
-            onEditQuestion={() => {
-              if (activeQuestion) {
-                setQuestion(activeQuestion);
-              }
-            }}
-          />
-
-          {outcome?.status === OutcomeStatus.NEEDS_CLARIFICATION && (
-            <ClarificationPanel
-              originalQuestion={activeQuestion || question}
-              clarification={
-                outcome.clarification ||
-                "Sorunuzda belirsizlik tespit edildi; lütfen kapsamı netleştirin."
-              }
-              requestId={outcome.request_id}
-              isLoading={isLoading}
-              onRefineSubmit={(refined) => {
-                setQuestion(refined);
-                void executeQuery(refined);
-              }}
-            />
-          )}
-
-          {outcome?.status === OutcomeStatus.ANSWERED && outcome.report && (
-            <div className="results-grid">
-              <section className="card" aria-labelledby="report-summary-title">
-                <div className="card-header">
-                  <h2 id="report-summary-title" className="card-title">
-                    {outcome.report.title}
-                  </h2>
-                  <span className="badge ok">
-                    Deterministik Özet · İstek {outcome.request_id.slice(0, 8)}
-                  </span>
-                </div>
-                <div className="summary-box">{outcome.report.summary}</div>
-              </section>
-
-              <HitlTableConfirmation
-                mode="report"
-                sql={outcome.report.sql}
-                metricsUsed={outcome.report.metrics_used}
-                connectionId={connectionId.trim() || "demo"}
-                confirmed={Boolean(reportConfirmedIds[outcome.request_id])}
-                onToggleConfirm={() => toggleReportConfirmed(outcome.request_id)}
-              />
-
-              <ResultChart report={outcome.report} />
-
-              <ResultTable report={outcome.report} />
-
-              <SqlViewer
-                sql={outcome.report.sql}
-                attempts={outcome.attempts}
-                metricsUsed={outcome.report.metrics_used}
-              />
-            </div>
-          )}
-        </div>
-      </main>
-    </div>
+export function App({
+  initialPath,
+  isProduction,
+  initialActor,
+  initialToken,
+  autoFetchIdentity,
+}: AppProps = {}) {
+  return (
+    <ScopeProvider
+      isProduction={isProduction}
+      initialActor={initialActor}
+      initialToken={initialToken}
+      autoFetchIdentity={autoFetchIdentity}
+    >
+      <RouterProvider initialPath={initialPath}>
+        <StudioAppContainer />
+      </RouterProvider>
+    </ScopeProvider>
   );
 }
 

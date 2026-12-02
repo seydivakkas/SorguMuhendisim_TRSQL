@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { RuntimeProfileOption, RuntimeView } from "../types/contracts";
 
 interface RuntimeProps {
   readonly runtime: RuntimeView | null;
   readonly onRequestSwap?: (targetProfileId: string) => void;
+  readonly externalError?: string | null;
 }
 
 const SINGLE_MODEL_BUDGET_MIB = 8192;
@@ -39,8 +40,12 @@ function canLoadSingleProfile(
   return { ok: true, reason: null };
 }
 
-export function Runtime({ runtime, onRequestSwap }: RuntimeProps) {
+export function Runtime({ runtime, onRequestSwap, externalError }: RuntimeProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setStatusMessage(null);
+  }, [runtime]);
 
   if (!runtime) {
     return (
@@ -75,10 +80,10 @@ export function Runtime({ runtime, onRequestSwap }: RuntimeProps) {
 
   return (
     <section className="runtime-panel" aria-label="Çalışma Zamanı ve VRAM Yönetimi" role="region">
-      <header className="runtime-header">
+      <div className="runtime-header">
         <h2>Çalışma Zamanı ve Model Yönetimi</h2>
         {runtime.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <div className="runtime-metrics">
         <div data-testid="runtime-active-profile">
@@ -107,9 +112,9 @@ export function Runtime({ runtime, onRequestSwap }: RuntimeProps) {
         </div>
       </div>
 
-      {statusMessage && (
+      {(externalError || statusMessage) && (
         <p role="alert" data-testid="runtime-status-message">
-          {statusMessage}
+          {externalError ?? statusMessage}
         </p>
       )}
 

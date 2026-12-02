@@ -312,16 +312,18 @@ export function ResultChart({ report }: ResultChartProps) {
                       {pt.rawLabel}: {formatTrCellValue(pt.value)}
                     </title>
                   </rect>
-                  <text
-                    x={xCenter}
-                    y={Math.max(16, barTop - 8)}
-                    textAnchor="middle"
-                    fontSize="11"
-                    fontWeight="600"
-                    fill="#102038"
-                  >
-                    {formatTrCellValue(pt.value)}
-                  </text>
+                  {isActive && (
+                    <text
+                      x={xCenter}
+                      y={Math.max(16, barTop - 8)}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight="600"
+                      fill="#102038"
+                    >
+                      {formatTrCellValue(pt.value)}
+                    </text>
+                  )}
                   <text
                     x={xCenter}
                     y={height - 26}

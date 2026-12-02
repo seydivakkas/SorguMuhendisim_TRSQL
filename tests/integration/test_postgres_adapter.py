@@ -254,3 +254,45 @@ def test_execute_uses_identity_bound_to_approved_query_for_rls(monkeypatch: pyte
     assert ("SELECT set_config('app.user_id', %s, true)", ("u-7",)) in executed
     assert ("SELECT set_config('app.tenant_id', %s, true)", ("tenant-7",)) in executed
     assert ("SELECT set_config('search_path', %s, true)", ('"public", "sales"',)) in executed
+
+
+def test_execute_uses_probe_sql_to_detect_truncation_under_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When query.sql has LIMIT max_rows, PostgresAdapter must execute probe_sql to detect truncation."""
+    import re
+
+    monkeypatch.setenv("TRSQL_PG_DSN", "postgresql://reader@localhost/db")
+    all_rows = [(1, "A"), (2, "B"), (3, "C"), (4, "D")]
+
+    class _LimitAwareCursor(_FakeCursor):
+        def __init__(self, dataset: list[tuple[Any, ...]]) -> None:
+            super().__init__(query_rows=dataset, query_cols=("dealer_id", "name"))
+            self._dataset = dataset
+
+        def execute(self, query: str, params: Any = None) -> None:
+            super().execute(query, params)
+            if self._last_mode == "query":
+                match = re.search(r"\bLIMIT\s+(\d+)\b", query.upper())
+                if match:
+                    lim = int(match.group(1))
+                    self._query_rows = self._dataset[:lim]
+                else:
+                    self._query_rows = self._dataset
+
+    cur = _LimitAwareCursor(all_rows)
+    conn = _FakeConnection(cur)
+    query = _approved_pg("SELECT dealer_id, name FROM dealers LIMIT 3", max_rows=3).model_copy(
+        update={"probe_sql": "SELECT dealer_id, name FROM dealers LIMIT 4"}
+    )
+    res = PostgresAdapter(connect_fn=lambda _dsn: conn).execute(query)
+    assert res.row_count == 3
+    assert res.truncated is True
+    assert any("LIMIT 4" in q for q, _ in cur.executed)
+
+    # Exact fit (3 rows total with probe LIMIT 4) -> truncated is False
+    cur_exact = _LimitAwareCursor(all_rows[:3])
+    conn_exact = _FakeConnection(cur_exact)
+    res_exact = PostgresAdapter(connect_fn=lambda _dsn: conn_exact).execute(query)
+    assert res_exact.row_count == 3
+    assert res_exact.truncated is False

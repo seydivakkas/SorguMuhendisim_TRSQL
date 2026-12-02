@@ -13,7 +13,7 @@ from backend.core.errors import AuthorizationError
 from backend.core.ports import AuditSink
 
 DataClassification = Literal["public", "internal", "confidential", "restricted"]
-ExportFormat = Literal["csv", "json"]
+ExportFormat = Literal["csv", "json", "xlsx", "pdf"]
 
 
 class ExportRequest(Contract):

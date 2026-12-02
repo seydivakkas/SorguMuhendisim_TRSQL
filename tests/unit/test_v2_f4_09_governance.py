@@ -34,6 +34,24 @@ def _build_client() -> tuple[TestClient, InMemoryAuditSink]:
                 roles=("analyst",),
                 allowed_tables=(),
             ),
+            "analyst2-token": AuthContext(
+                user_id="analyst-2",
+                tenant_id="tenant-acme",
+                roles=("analyst",),
+                allowed_tables=(),
+            ),
+            "readonly-viewer-token": AuthContext(
+                user_id="ro-viewer-1",
+                tenant_id="tenant-acme",
+                roles=("viewer",),
+                allowed_tables=(),
+            ),
+            "other-tenant-steward-token": AuthContext(
+                user_id="steward-beta",
+                tenant_id="tenant-beta",
+                roles=("steward",),
+                allowed_tables=(),
+            ),
         }
     )
     app = FastAPI()
@@ -128,3 +146,56 @@ def test_v2_t_f4_09_02_blocks_self_approval_unauthorized_role_and_stale_revision
         json={"expected_revision": 1},
     )
     assert stale_approve.status_code == 409
+
+
+def test_v2_t_f4_09_03_blocks_readonly_viewer_non_author_submit_and_cross_tenant_idor() -> None:
+    """Read-only viewer cannot create drafts; non-author analyst cannot submit; cross-tenant gets 403."""
+    client, _ = _build_client()
+
+    # Read-only viewer blocked from creating draft -> 403
+    ro_create = client.post(
+        "/v1/governance/approvals",
+        headers={"Authorization": "Bearer readonly-viewer-token"},
+        json={
+            "record_id": "rec-ro-1",
+            "artifact_kind": "rule",
+            "artifact_id": "r-ro",
+            "version": 1,
+        },
+    )
+    assert ro_create.status_code == 403
+
+    # Analyst 1 creates a draft
+    created = client.post(
+        "/v1/governance/approvals",
+        headers={"Authorization": "Bearer viewer-token"},
+        json={
+            "record_id": "rec-a1",
+            "artifact_kind": "metric",
+            "artifact_id": "m-a1",
+            "version": 1,
+        },
+    )
+    assert created.status_code == 201
+
+    # Another non-approver user (analyst2) cannot submit analyst1's draft -> 403
+    hijack_submit = client.post(
+        "/v1/governance/approvals/rec-a1/submit",
+        headers={"Authorization": "Bearer analyst2-token"},
+        json={"expected_revision": 1},
+    )
+    assert hijack_submit.status_code == 403
+
+    # Cross-tenant steward cannot submit or approve -> 403
+    cross_submit = client.post(
+        "/v1/governance/approvals/rec-a1/submit",
+        headers={"Authorization": "Bearer other-tenant-steward-token"},
+        json={"expected_revision": 1},
+    )
+    assert cross_submit.status_code == 403
+    cross_approve = client.post(
+        "/v1/governance/approvals/rec-a1/approve",
+        headers={"Authorization": "Bearer other-tenant-steward-token"},
+        json={"expected_revision": 1},
+    )
+    assert cross_approve.status_code == 403

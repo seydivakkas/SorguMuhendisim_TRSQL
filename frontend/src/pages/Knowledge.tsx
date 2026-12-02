@@ -1,14 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { GovernanceStatus, KnowledgeDocItem, KnowledgeView } from "../types/contracts";
 
 interface KnowledgeProps {
   readonly view: KnowledgeView | null;
   readonly onApproveDoc?: (docId: string) => void;
+  readonly externalError?: string | null;
 }
 
-export function Knowledge({ view, onApproveDoc }: KnowledgeProps) {
+export function Knowledge({ view, onApproveDoc, externalError }: KnowledgeProps) {
   const [statusFilter, setStatusFilter] = useState<GovernanceStatus | "all">("all");
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAlertMessage(null);
+  }, [view]);
+
+  useEffect(() => {
+    if (externalError) {
+      setAlertMessage(null);
+    }
+  }, [externalError]);
 
   if (!view) {
     return (
@@ -44,10 +55,10 @@ export function Knowledge({ view, onApproveDoc }: KnowledgeProps) {
 
   return (
     <section className="knowledge-panel" aria-label="Kurumsal Bilgi Tabanı" role="region">
-      <header className="knowledge-header">
+      <div className="knowledge-header">
         <h2>Kurumsal Bilgi Tabanı</h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <div className="knowledge-filters">
         <label htmlFor="kb-status-filter">Durum Filtresi:</label>
@@ -65,9 +76,9 @@ export function Knowledge({ view, onApproveDoc }: KnowledgeProps) {
         </select>
       </div>
 
-      {alertMessage && (
+      {(externalError || alertMessage) && (
         <p role="alert" data-testid="knowledge-alert">
-          {alertMessage}
+          {externalError ?? alertMessage}
         </p>
       )}
 

@@ -157,10 +157,16 @@ class ExecutionApprovalStore:
                 raise AuthorizationError("Bilinmeyen veya geçersiz çalışma onayı belirteci.")
             if token.consumed:
                 raise SecurityViolation("Onay belirteci tekrar kullanılamaz (replay reddedildi).")
-            if ts >= token.expires_at:
-                raise AuthorizationError("Onay belirtecinin süresi dolduğu için yürütme reddedildi.")
             if token.tenant_id != auth.tenant_id or token.user_id != auth.user_id:
                 raise AuthorizationError("Onay belirteci başka bir kullanıcı veya kiracıya ait.")
+
+            # Single-attempt atomic consume: any owner execution attempt consumes the token
+            # so tampered/drifted attempts cannot be replayed with the same token_id.
+            consumed_token = token.model_copy(update={"consumed": True})
+            self._tokens[token_id] = consumed_token
+
+            if ts >= token.expires_at:
+                raise AuthorizationError("Onay belirtecinin süresi dolduğu için yürütme reddedildi.")
             if token.connection_id != connection_id:
                 raise SecurityViolation("Bağlantı kimliği onaylanan çalışma planıyla eşleşmiyor.")
             if token.policy_hash != current_policy_hash or token.scope_hash != scope_hash:
@@ -186,9 +192,14 @@ class ExecutionApprovalStore:
             if not hmac.compare_digest(expected_sig, token.signature):
                 raise SecurityViolation("Onay belirteci kriptografik imzası doğrulanamadı.")
 
-            consumed_token = token.model_copy(update={"consumed": True})
-            self._tokens[token_id] = consumed_token
             return consumed_token
+
+    def revoke_token(self, token_id: str) -> None:
+        """Mark an existing approval token as consumed/revoked so it can no longer be used."""
+        with self._lock:
+            token = self._tokens.get(token_id)
+            if token is not None and not token.consumed:
+                self._tokens[token_id] = token.model_copy(update={"consumed": True})
 
 
 def execute_approved_plan(
