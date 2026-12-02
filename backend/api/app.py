@@ -26,6 +26,7 @@ from backend.auth import OIDCAuthProvider, OIDCConfig, RolePolicy, load_auth_pro
 from backend.core.config import (
     AuthSettings,
     DeploymentMode,
+    Settings,
     load_settings,
     resolve_deployment_mode,
     validate_runtime_config,
@@ -39,6 +40,7 @@ from backend.core.contracts import (
 )
 from backend.core.errors import AuthorizationError, ConfigError, SecurityViolation
 from backend.observability import InMemoryAuditSink, MetricsCollector
+from backend.model_engine.fixed_core import FIXED_MODEL_ID
 from backend.orchestration import (
     AuditQueryService,
     BenchmarkLabService,
@@ -276,6 +278,7 @@ def create_app(
     studio_benchmarks: BenchmarkLabService | None = None,
     studio_release: ReleaseGateService | None = None,
     studio_security: SecurityPolicyService | None = None,
+    runtime_settings: Settings | None = None,
 ) -> FastAPI:
     """Create the L1 FastAPI application with auth, rate limiting, ownership, and Studio V2 routes."""
     app = FastAPI(title="TRSQL", version="2.0.0")
@@ -311,7 +314,7 @@ def create_app(
                 connection_owners=connection_owners,
             )
 
-    default_factory = build_adapter_factory_from_env()
+    default_factory = build_adapter_factory_from_env(runtime_settings)
     studio_conns = StudioConnectionService(
         registry=registry,
         default_factory=default_factory,
@@ -863,7 +866,10 @@ def create_default_app() -> FastAPI:
         fail_closed_ownership=(mode is DeploymentMode.PRODUCTION),
         readiness_probes=probes,
         mandatory_hitl=mandatory_hitl,
-        active_model_profile_probe=lambda: effective_settings.model.adapter,
+        active_model_profile_probe=lambda: (
+            FIXED_MODEL_ID if effective_settings.model.fixed_core else effective_settings.model.adapter
+        ),
+        runtime_settings=effective_settings,
         connection_registry=registry,
         audit_sink=shared_audit,
         role_policies=policies,
