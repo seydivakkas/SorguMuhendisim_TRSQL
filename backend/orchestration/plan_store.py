@@ -382,7 +382,12 @@ class HitlPlanService:
                 )
                 candidate = _generate_single(stages.generator, prompt, scoped.dialect, attempt)
                 audit.record(
-                    rid, auth, "generate", "ok", model_id=candidate.model_id, attempt=attempt,
+                    rid,
+                    auth,
+                    "generate",
+                    "ok",
+                    model_id=candidate.model_id,
+                    attempt=attempt,
                     latency_ms=candidate.latency_ms,
                 )
                 report = validate_with_context(

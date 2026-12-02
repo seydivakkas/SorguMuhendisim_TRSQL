@@ -190,7 +190,11 @@ def validate_runtime_config(
     needs_embedding = (
         settings.rag.enable_schema_rag or settings.rag.enable_example_rag or settings.rag.enable_rule_rag
     )
-    if needs_embedding and not settings.model.fixed_core and not (source.get(settings.model.embedding_model_path_env) or "").strip():
+    if (
+        needs_embedding
+        and not settings.model.fixed_core
+        and not (source.get(settings.model.embedding_model_path_env) or "").strip()
+    ):
         raise ConfigError(
             "Üretim modunda gerekli gömme modeli ortam değişkeni eksik: "
             f"{settings.model.embedding_model_path_env}"
