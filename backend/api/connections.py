@@ -6,9 +6,10 @@ from collections.abc import Callable
 from typing import Protocol
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.api.rate_limit import RateLimiter
 from backend.core.contracts import AuditEvent, AuthContext, ConnectionDescriptor, Dialect
 from backend.core.errors import AuthorizationError, ConfigError
 from backend.core.ports import AuditSink
@@ -191,17 +192,35 @@ def _extract_bearer(authorization: str | None) -> str | None:
 def create_connections_router(
     service: ConnectionAdminService,
     auth_provider: AuthProvider,
+    *,
+    auth_failure_limiter: RateLimiter | None = None,
 ) -> APIRouter:
     """Build FastAPI router exposing tenant-isolated admin connection CRUD routes."""
     router = APIRouter(prefix="/v1/connections", tags=["connections"])
 
-    async def current_auth(authorization: str | None = Header(default=None)) -> AuthContext:
+    async def current_auth(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> AuthContext:
+        client_key = f"auth-fail:{request.client.host if request.client else 'unknown'}"
+        if auth_failure_limiter is not None:
+            wait = auth_failure_limiter.retry_after(client_key)
+            if wait is not None:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Çok fazla başarısız kimlik doğrulama denemesi; lütfen daha sonra tekrar deneyin.",
+                    headers={"Retry-After": str(wait)},
+                )
         token = _extract_bearer(authorization)
         if token is None:
+            if auth_failure_limiter is not None:
+                auth_failure_limiter.check(client_key)
             raise HTTPException(status_code=401, detail="Yetkilendirme başlığı eksik.")
         try:
             return auth_provider.authenticate(token)
         except AuthorizationError as exc:
+            if auth_failure_limiter is not None:
+                auth_failure_limiter.check(client_key)
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
     @router.get("", response_model=list[ConnectionSummary])

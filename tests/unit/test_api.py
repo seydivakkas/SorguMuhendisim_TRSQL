@@ -271,9 +271,17 @@ def test_create_default_app_boots_from_env(
         'role = "analyst"\nallowed_tables = ["dealers", "sales"]\nmax_rows = 100\n',
         encoding="utf-8",
     )
+    (policies_dir / "admin.toml").write_text(
+        'role = "admin"\nallowed_tables = ["dealers", "sales"]\nmax_rows = 1000\n',
+        encoding="utf-8",
+    )
     tokens_file = tmp_path / "tokens.txt"
-    bearer = "trsql-smoke-bearer-01"
-    tokens_file.write_text(f"{hash_token(bearer)}:u-1:analyst:t-demo\n", encoding="utf-8")
+    analyst_bearer = "trsql-smoke-bearer-01"
+    admin_bearer = "trsql-smoke-admin-01"
+    tokens_file.write_text(
+        f"{hash_token(analyst_bearer)}:u-1:analyst:t-demo\n{hash_token(admin_bearer)}:u-admin:admin:t-demo\n",
+        encoding="utf-8",
+    )
 
     monkeypatch.setenv("TRSQL_ENV", "test")
     monkeypatch.setenv("TRSQL_DB_DIALECT", "sqlite")
@@ -286,4 +294,5 @@ def test_create_default_app_boots_from_env(
     client = TestClient(app)
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/metrics").status_code == 401
-    assert client.get("/metrics", headers={"Authorization": f"Bearer {bearer}"}).status_code == 200
+    assert client.get("/metrics", headers={"Authorization": f"Bearer {analyst_bearer}"}).status_code == 403
+    assert client.get("/metrics", headers={"Authorization": f"Bearer {admin_bearer}"}).status_code == 200

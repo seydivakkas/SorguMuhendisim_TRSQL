@@ -45,7 +45,34 @@ export function Compare({ view }: CompareProps) {
   const sameDataset = baseline.datasetName === candidate.datasetName;
   const sameSample = baseline.sampleSize === candidate.sampleSize;
   const sameScope = baseline.splitScope === candidate.splitScope;
-  const comparable = sameDataset && sameSample && sameScope;
+  const sameSplitHash =
+    !baseline.splitHash ||
+    !candidate.splitHash ||
+    baseline.splitHash === candidate.splitHash;
+  const sameSampleHash =
+    !baseline.sampleIdHash ||
+    !candidate.sampleIdHash ||
+    baseline.sampleIdHash === candidate.sampleIdHash;
+  const sameMetricVersion =
+    !baseline.metricVersion ||
+    !candidate.metricVersion ||
+    baseline.metricVersion === candidate.metricVersion;
+  const sameEvaluatorVersion =
+    !baseline.evaluatorVersion ||
+    !candidate.evaluatorVersion ||
+    baseline.evaluatorVersion === candidate.evaluatorVersion;
+  const cleanWorkingTree = !baseline.isDirty && !candidate.isDirty;
+  const pairedAllowed = baseline.paired !== false && candidate.paired !== false;
+  const comparable =
+    sameDataset &&
+    sameSample &&
+    sameScope &&
+    sameSplitHash &&
+    sameSampleHash &&
+    sameMetricVersion &&
+    sameEvaluatorVersion &&
+    cleanWorkingTree &&
+    pairedAllowed;
 
   const exDelta =
     comparable && baseline.exRate !== null && candidate.exRate !== null
@@ -54,10 +81,10 @@ export function Compare({ view }: CompareProps) {
 
   return (
     <section className="compare-panel" aria-label="Deney Karşılaştırması" role="region">
-      <header className="compare-header">
+      <div className="compare-header">
         <h2>Deney Karşılaştırması</h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <div className="compare-cards">
         {formatRunCard(baseline)}

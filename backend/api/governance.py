@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime
 from typing import Literal, Protocol
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.api.rate_limit import RateLimiter
 from backend.core.contracts import AuditEvent, AuthContext, Contract
 from backend.core.errors import AuthorizationError, ConfigError
 from backend.core.ports import AuditSink
@@ -17,6 +19,7 @@ ArtifactKind = Literal["rule", "metric", "glossary"]
 ApprovalStatus = Literal["draft", "review", "approved", "retired"]
 
 _APPROVER_ROLES = frozenset({"admin", "approver", "steward"})
+_AUTHORING_ROLES = frozenset({"analyst", "steward", "approver", "operator", "admin"})
 
 
 class AuthProvider(Protocol):
@@ -68,6 +71,7 @@ class ApprovalWorkflowService:
     """Draft -> review -> approved -> retired state machine with separation of duties."""
 
     def __init__(self, *, audit_sink: AuditSink | None = None) -> None:
+        self._lock = threading.Lock()
         self._records: dict[tuple[str, str], ApprovalRecord] = {}
         self._audit = audit_sink
 
@@ -96,6 +100,11 @@ class ApprovalWorkflowService:
             raise AuthorizationError(f"Onay kaydı bulunamadı veya yetkisiz: {record_id}")
         return rec
 
+    def _require_author(self, auth: AuthContext) -> None:
+        caller_roles = {r.lower() for r in auth.roles}
+        if not (caller_roles & _AUTHORING_ROLES):
+            raise AuthorizationError("Taslak oluşturmak için yetkili rol gereklidir.")
+
     def _require_approver(self, auth: AuthContext) -> None:
         caller_roles = {r.lower() for r in auth.roles}
         if not (caller_roles & _APPROVER_ROLES):
@@ -103,7 +112,8 @@ class ApprovalWorkflowService:
 
     def list_records(self, auth: AuthContext) -> tuple[ApprovalRecord, ...]:
         """List all governance approval records owned by ``auth.tenant_id``."""
-        return tuple(rec for (tid, _rid), rec in sorted(self._records.items()) if tid == auth.tenant_id)
+        with self._lock:
+            return tuple(rec for (tid, _rid), rec in sorted(self._records.items()) if tid == auth.tenant_id)
 
     def create_draft(
         self,
@@ -113,23 +123,25 @@ class ApprovalWorkflowService:
         now: datetime | None = None,
     ) -> ApprovalRecord:
         """Create a draft governance approval record owned by ``auth.tenant_id``."""
+        self._require_author(auth)
         key = (auth.tenant_id, body.record_id)
-        if key in self._records:
-            raise GovernanceConflictError(f"Onay kaydı zaten mevcut: {body.record_id}")
-        rec = ApprovalRecord(
-            record_id=body.record_id,
-            tenant_id=auth.tenant_id,
-            artifact_kind=body.artifact_kind,
-            artifact_id=body.artifact_id,
-            version=body.version,
-            status="draft",
-            author_id=auth.user_id,
-            reviewer_id=None,
-            revision=1,
-            updated_by=auth.user_id,
-            updated_at=now or datetime.now(UTC),
-        )
-        self._records[key] = rec
+        with self._lock:
+            if key in self._records:
+                raise GovernanceConflictError(f"Onay kaydı zaten mevcut: {body.record_id}")
+            rec = ApprovalRecord(
+                record_id=body.record_id,
+                tenant_id=auth.tenant_id,
+                artifact_kind=body.artifact_kind,
+                artifact_id=body.artifact_id,
+                version=body.version,
+                status="draft",
+                author_id=auth.user_id,
+                reviewer_id=None,
+                revision=1,
+                updated_by=auth.user_id,
+                updated_at=now or datetime.now(UTC),
+            )
+            self._records[key] = rec
         self._emit_audit(auth, rec, "create_draft")
         return rec
 
@@ -142,20 +154,24 @@ class ApprovalWorkflowService:
         now: datetime | None = None,
     ) -> ApprovalRecord:
         """Transition a ``draft`` record to ``review`` with optimistic revision lock."""
-        rec = self._get_for_tenant(auth.tenant_id, record_id)
-        if rec.revision != expected_revision:
-            raise GovernanceConflictError("Sürüm çakışması: kayıt güncel değil.")
-        if rec.status != "draft":
-            raise GovernanceConflictError("Yalnızca taslak (draft) kayıtlar incelemeye gönderilebilir.")
-        updated = rec.model_copy(
-            update={
-                "status": "review",
-                "revision": rec.revision + 1,
-                "updated_by": auth.user_id,
-                "updated_at": now or datetime.now(UTC),
-            }
-        )
-        self._records[(auth.tenant_id, record_id)] = updated
+        caller_roles = {r.lower() for r in auth.roles}
+        with self._lock:
+            rec = self._get_for_tenant(auth.tenant_id, record_id)
+            if rec.author_id != auth.user_id and not (caller_roles & _APPROVER_ROLES):
+                raise AuthorizationError("Başka bir kullanıcının taslağını incelemeye gönderemezsiniz.")
+            if rec.revision != expected_revision:
+                raise GovernanceConflictError("Sürüm çakışması: kayıt güncel değil.")
+            if rec.status != "draft":
+                raise GovernanceConflictError("Yalnızca taslak (draft) kayıtlar incelemeye gönderilebilir.")
+            updated = rec.model_copy(
+                update={
+                    "status": "review",
+                    "revision": rec.revision + 1,
+                    "updated_by": auth.user_id,
+                    "updated_at": now or datetime.now(UTC),
+                }
+            )
+            self._records[(auth.tenant_id, record_id)] = updated
         self._emit_audit(auth, updated, "submit")
         return updated
 
@@ -169,23 +185,24 @@ class ApprovalWorkflowService:
     ) -> ApprovalRecord:
         """Approve a ``review`` record; blocks self-approval, non-approvers, and stale revisions."""
         self._require_approver(auth)
-        rec = self._get_for_tenant(auth.tenant_id, record_id)
-        if rec.author_id == auth.user_id:
-            raise AuthorizationError("Kendi oluşturduğunuz kaydı onaylayamazsınız (görev ayrılığı).")
-        if rec.revision != expected_revision:
-            raise GovernanceConflictError("Sürüm çakışması: onay için beklenen revizyon güncel değil.")
-        if rec.status != "review":
-            raise GovernanceConflictError("Yalnızca incelemede (review) olan kayıtlar onaylanabilir.")
-        updated = rec.model_copy(
-            update={
-                "status": "approved",
-                "reviewer_id": auth.user_id,
-                "revision": rec.revision + 1,
-                "updated_by": auth.user_id,
-                "updated_at": now or datetime.now(UTC),
-            }
-        )
-        self._records[(auth.tenant_id, record_id)] = updated
+        with self._lock:
+            rec = self._get_for_tenant(auth.tenant_id, record_id)
+            if rec.author_id == auth.user_id:
+                raise AuthorizationError("Kendi oluşturduğunuz kaydı onaylayamazsınız (görev ayrılığı).")
+            if rec.revision != expected_revision:
+                raise GovernanceConflictError("Sürüm çakışması: onay için beklenen revizyon güncel değil.")
+            if rec.status != "review":
+                raise GovernanceConflictError("Yalnızca incelemede (review) olan kayıtlar onaylanabilir.")
+            updated = rec.model_copy(
+                update={
+                    "status": "approved",
+                    "reviewer_id": auth.user_id,
+                    "revision": rec.revision + 1,
+                    "updated_by": auth.user_id,
+                    "updated_at": now or datetime.now(UTC),
+                }
+            )
+            self._records[(auth.tenant_id, record_id)] = updated
         self._emit_audit(auth, updated, "approve")
         return updated
 
@@ -199,20 +216,21 @@ class ApprovalWorkflowService:
     ) -> ApprovalRecord:
         """Retire an ``approved`` record with optimistic revision check."""
         self._require_approver(auth)
-        rec = self._get_for_tenant(auth.tenant_id, record_id)
-        if rec.revision != expected_revision:
-            raise GovernanceConflictError("Sürüm çakışması: kayıt güncel değil.")
-        if rec.status != "approved":
-            raise GovernanceConflictError("Yalnızca onaylı (approved) kayıtlar emekliye ayrılabilir.")
-        updated = rec.model_copy(
-            update={
-                "status": "retired",
-                "revision": rec.revision + 1,
-                "updated_by": auth.user_id,
-                "updated_at": now or datetime.now(UTC),
-            }
-        )
-        self._records[(auth.tenant_id, record_id)] = updated
+        with self._lock:
+            rec = self._get_for_tenant(auth.tenant_id, record_id)
+            if rec.revision != expected_revision:
+                raise GovernanceConflictError("Sürüm çakışması: kayıt güncel değil.")
+            if rec.status != "approved":
+                raise GovernanceConflictError("Yalnızca onaylı (approved) kayıtlar emekliye ayrılabilir.")
+            updated = rec.model_copy(
+                update={
+                    "status": "retired",
+                    "revision": rec.revision + 1,
+                    "updated_by": auth.user_id,
+                    "updated_at": now or datetime.now(UTC),
+                }
+            )
+            self._records[(auth.tenant_id, record_id)] = updated
         self._emit_audit(auth, updated, "retire")
         return updated
 
@@ -228,17 +246,35 @@ def _extract_bearer(authorization: str | None) -> str | None:
 def create_governance_router(
     service: ApprovalWorkflowService,
     auth_provider: AuthProvider,
+    *,
+    auth_failure_limiter: RateLimiter | None = None,
 ) -> APIRouter:
     """Create FastAPI router exposing tenant-isolated governance approval endpoints."""
     router = APIRouter(prefix="/v1/governance/approvals", tags=["governance"])
 
-    async def current_auth(authorization: str | None = Header(default=None)) -> AuthContext:
+    async def current_auth(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> AuthContext:
+        client_key = f"auth-fail:{request.client.host if request.client else 'unknown'}"
+        if auth_failure_limiter is not None:
+            wait = auth_failure_limiter.retry_after(client_key)
+            if wait is not None:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Çok fazla başarısız kimlik doğrulama denemesi; lütfen daha sonra tekrar deneyin.",
+                    headers={"Retry-After": str(wait)},
+                )
         token = _extract_bearer(authorization)
         if token is None:
+            if auth_failure_limiter is not None:
+                auth_failure_limiter.check(client_key)
             raise HTTPException(status_code=401, detail="Yetkilendirme başlığı eksik.")
         try:
             return auth_provider.authenticate(token)
         except AuthorizationError as exc:
+            if auth_failure_limiter is not None:
+                auth_failure_limiter.check(client_key)
             raise HTTPException(status_code=401, detail=str(exc)) from exc
 
     @router.get("", response_model=list[ApprovalRecord])
@@ -252,6 +288,8 @@ def create_governance_router(
     ) -> ApprovalRecord:
         try:
             return service.create_draft(auth, body)
+        except AuthorizationError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
         except GovernanceConflictError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 

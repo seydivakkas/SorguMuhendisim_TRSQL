@@ -128,6 +128,11 @@ class DashboardStore:
             self._dashboards[dashboard_id] = saved
             return saved
 
+    def get_definition(self, dashboard_id: str) -> DashboardDefinition | None:
+        """Return stored dashboard metadata without exposing unauthorized caller access."""
+        with self._lock:
+            return self._dashboards.get(dashboard_id)
+
     def refresh(
         self,
         *,
@@ -136,7 +141,7 @@ class DashboardStore:
         scope_hash: str,
         now: datetime | None = None,
     ) -> DashboardRefreshResult:
-        """Re-authorize caller tenant, roles, and active policy/scope before refreshing widgets."""
+        """Re-authorize caller tenant, owner, roles, and active policy/scope before refreshing widgets."""
         current_policy_hash = _auth_policy_digest(auth)
         caller_roles = {r.lower() for r in auth.roles}
 
@@ -144,8 +149,8 @@ class DashboardStore:
             dash = self._dashboards.get(dashboard_id)
             if dash is None:
                 raise AuthorizationError("Dashboard bulunamadı veya erişim yetkiniz yok.")
-            if dash.tenant_id != auth.tenant_id:
-                raise AuthorizationError("Başka bir kiracıya ait dashboard yenilenemez.")
+            if dash.tenant_id != auth.tenant_id or dash.owner_user_id != auth.user_id:
+                raise AuthorizationError("Başka bir kullanıcıya veya kiracıya ait dashboard yenilenemez.")
             if dash.allowed_roles and not (caller_roles & dash.allowed_roles):
                 raise AuthorizationError(
                     "Rol iptali veya yetki değişimi nedeniyle kaydedilen dashboard erişimi kapatıldı."

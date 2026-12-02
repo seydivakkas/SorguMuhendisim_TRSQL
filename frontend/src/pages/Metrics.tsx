@@ -1,13 +1,24 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MetricItemView, MetricView } from "../types/contracts";
 
 interface MetricsProps {
   readonly view: MetricView | null;
   readonly onActivateMetric?: (metricId: string, version: number) => void;
+  readonly externalError?: string | null;
+  readonly externalStatus?: string | null;
 }
 
-export function Metrics({ view, onActivateMetric }: MetricsProps) {
+export function Metrics({
+  view,
+  onActivateMetric,
+  externalError,
+  externalStatus,
+}: MetricsProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setStatusMessage(null);
+  }, [view]);
 
   if (!view) {
     return (
@@ -27,20 +38,22 @@ export function Metrics({ view, onActivateMetric }: MetricsProps) {
       setStatusMessage("Onaysız (draft/review) metrik sürümü etkinleştirilemez.");
       return;
     }
-    setStatusMessage(`Metrik etkinleştirildi: ${metric.metricId}@v${metric.version}`);
+    setStatusMessage(`Etkinleştirme isteği gönderildi: ${metric.metricId}@v${metric.version}`);
     onActivateMetric?.(metric.metricId, metric.version);
   };
 
+  const activeAlert = externalError || externalStatus || statusMessage;
+
   return (
     <section className="metrics-panel" aria-label="KPI ve Metrik Yönetimi" role="region">
-      <header className="metrics-header">
+      <div className="metrics-header">
         <h2>KPI ve Metrik Yönetimi</h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
-      {statusMessage && (
+      {activeAlert && (
         <p role="alert" data-testid="metrics-status">
-          {statusMessage}
+          {activeAlert}
         </p>
       )}
 

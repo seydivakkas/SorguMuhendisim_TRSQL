@@ -41,6 +41,12 @@ def _build_client(active_jobs: dict[str, int] | None = None) -> tuple[TestClient
                 roles=("analyst",),
                 allowed_tables=(),
             ),
+            "beta-admin-token": AuthContext(
+                user_id="admin-beta",
+                tenant_id="tenant-beta",
+                roles=("admin",),
+                allowed_tables=(),
+            ),
         }
     )
     app = FastAPI()
@@ -152,3 +158,44 @@ def test_v2_t_f6_02_02_optimistic_version_conflict_and_active_job_delete_block()
     )
     assert deleted.status_code == 200
     assert any(ev.status == "deleted" for ev in sink.events)
+
+
+def test_v2_t_f6_02_03_cross_tenant_admin_cannot_update_or_delete_other_tenant_connection() -> None:
+    """Admin in tenant-beta gets 403 attempting PUT/DELETE on tenant-acme's connection."""
+    client, _ = _build_client()
+    created = client.post(
+        "/v1/connections",
+        headers={"Authorization": "Bearer admin-token"},
+        json={
+            "connection_id": "conn-erp",
+            "dialect": "postgres",
+            "secret_ref": "env:ERP_DSN",
+        },
+    )
+    assert created.status_code == 201
+
+    assert (
+        client.put(
+            "/v1/connections/conn-erp",
+            headers={"Authorization": "Bearer beta-admin-token"},
+            json={
+                "dialect": "postgres",
+                "secret_ref": "env:ERP_DSN_HIJACK",
+                "allowed_schemas": ["erp"],
+                "enabled": True,
+                "expected_revision": 1,
+            },
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete(
+            "/v1/connections/conn-erp?expected_revision=1",
+            headers={"Authorization": "Bearer beta-admin-token"},
+        ).status_code
+        == 403
+    )
+    assert [
+        c["connection_id"]
+        for c in client.get("/v1/connections", headers={"Authorization": "Bearer admin-token"}).json()
+    ] == ["conn-erp"]

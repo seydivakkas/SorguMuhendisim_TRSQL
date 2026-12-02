@@ -70,6 +70,7 @@ export interface PlanPreview {
 export interface QueryBody {
   readonly question: string;
   readonly connection_id: string;
+  readonly session_id?: string | null;
 }
 
 export interface HealthResponse {
@@ -225,6 +226,7 @@ export interface PairedScenarioPreview {
 
 export interface PolicyView {
   readonly isAdmin: boolean;
+  readonly policyRevision?: string;
   readonly serverAuthoritativeNotice: string;
   readonly roles: readonly RoleScopeSummary[];
   readonly pairedScenarios: readonly PairedScenarioPreview[];
@@ -233,6 +235,13 @@ export interface PolicyView {
 
 export type BenchmarkSplitRole = "dev" | "calibration" | "holdout";
 export type BenchmarkRunMode = "synthetic_dry_run" | "real_gpu_eval";
+export type BenchmarkJobStatus =
+  | "queued"
+  | "running"
+  | "completed"
+  | "failed"
+  | "canceled"
+  | "cancelled";
 
 export interface BenchmarkDatasetOption {
   readonly datasetId: string;
@@ -246,6 +255,7 @@ export interface BenchmarkRunRecord {
   readonly datasetId: string;
   readonly profileId: string;
   readonly exRate: number | null;
+  readonly status?: BenchmarkJobStatus;
 }
 
 export interface ExperimentView {
@@ -269,6 +279,12 @@ export interface ComparisonRunCard {
   readonly ciHigh: number | null;
   readonly p95LatencyMs: number | null;
   readonly gitSha: string;
+  readonly splitHash?: string | null;
+  readonly sampleIdHash?: string | null;
+  readonly metricVersion?: string | null;
+  readonly evaluatorVersion?: string | null;
+  readonly isDirty?: boolean | null;
+  readonly paired?: boolean | null;
 }
 
 export interface ComparisonView {
@@ -427,4 +443,277 @@ export interface SettingsView {
   readonly rollbackTag: string;
   readonly highContrastEnabled: boolean;
   readonly isSyntheticFixture?: boolean;
+}
+
+/* ============================================================================
+ * Additive V2 Studio Contracts (UI-A02, UI-A03, PROJECT.md § Interface Contracts)
+ * ========================================================================== */
+
+export type DataSourceKind = "live" | "synthetic" | "historical";
+
+export type MutationOutcomeStatus =
+  | "idle"
+  | "pending"
+  | "succeeded"
+  | "failed"
+  | "unknown";
+
+export interface MutationState<TResult = void> {
+  readonly status: MutationOutcomeStatus;
+  readonly data: TResult | null;
+  readonly error: string | null;
+  readonly errorCode: string | null;
+  readonly requestId: string | null;
+}
+
+export interface ApiErrorEnvelope {
+  readonly detail: string;
+  readonly reasonCode?: string | null;
+  readonly requestId?: string | null;
+  readonly retryAfterSeconds?: number | null;
+}
+
+export interface AuthIdentity {
+  readonly actorId: string;
+  readonly tenantId: string;
+  readonly roles: readonly string[];
+  readonly capabilities: readonly string[];
+  readonly policyRevision: string;
+  readonly sessionExpiresAt: string | null;
+}
+
+export interface ReadinessResponse {
+  readonly status: "ready" | "not_ready";
+  readonly ready: boolean;
+}
+
+export type PlanV2Status =
+  | "preview_ready"
+  | "needs_clarification"
+  | "rejected"
+  | "approved"
+  | "consumed"
+  | "executed"
+  | "failed"
+  | "cancelled"
+  | "expired"
+  | "stale";
+
+export interface CreatePlanV2Request {
+  readonly question: string;
+  readonly connectionId: string;
+  readonly sessionId?: string | null;
+}
+
+export interface PlanV2PreviewDetails {
+  readonly tables: readonly string[];
+  readonly columns: readonly string[];
+  readonly metrics: readonly string[];
+  readonly explanation: string;
+  readonly rules?: readonly string[];
+  readonly joinPath?: readonly JoinStep[];
+}
+
+export interface PlanV2Preview {
+  readonly planId: string;
+  readonly version: number;
+  readonly planHash: string;
+  readonly scopeHash: string;
+  readonly policyHash: string;
+  readonly sqlPreview: string;
+  readonly preview: PlanV2PreviewDetails;
+  readonly status: "preview_ready" | "needs_clarification" | "rejected";
+  readonly clarificationQuestions?: readonly string[];
+  readonly errorMessage?: string | null;
+  readonly isSyntheticFixture?: boolean;
+}
+
+export interface ApprovePlanV2Request {
+  readonly expectedVersion: number;
+  readonly expectedPlanHash: string;
+  readonly expectedScopeHash: string;
+  readonly confirmedTables?: readonly string[];
+}
+
+export interface ApprovalTokenV2 {
+  readonly approvalToken: string;
+  readonly planId: string;
+  readonly sqlSha256: string;
+  readonly scopeHash: string;
+  readonly policyHash: string;
+  readonly expiresAt: string;
+  readonly status: "approved";
+}
+
+export interface ExecutePlanV2Request {
+  readonly approvalToken: string;
+}
+
+export interface SessionTurnV2Request {
+  readonly question: string;
+  readonly connectionId: string;
+  readonly expectedRevision: number;
+}
+
+export interface SessionTurnV2Response {
+  readonly sessionId: string;
+  readonly revision: number;
+  readonly status: string;
+  readonly plan?: PlanV2Preview | null;
+  readonly outcome?: PipelineOutcome | null;
+}
+
+export interface PlanCommitV1Request {
+  readonly connectionId: string;
+  readonly scopeHash: string;
+  readonly dialect: string;
+  readonly sql: string;
+}
+
+export interface PlanCommitV1Response {
+  readonly tokenId: string;
+  readonly sqlSha256: string;
+  readonly scopeHash: string;
+  readonly policyHash: string;
+  readonly expiresAt: string;
+}
+
+export interface ApprovedQueryV1Request {
+  readonly tokenId: string;
+  readonly question: string;
+  readonly connectionId: string;
+  readonly scopeHash: string;
+  readonly expectedSql?: string;
+  readonly sessionId?: string | null;
+}
+
+export interface CreateConnectionV2Request {
+  readonly connectionId: string;
+  readonly dialect: string;
+  readonly secretRef: string;
+  readonly allowedSchemas?: readonly string[];
+  readonly enabled?: boolean;
+}
+
+export interface SelectConnectionV2Response {
+  readonly activeConnectionId: string;
+  readonly connection: ConnectionListItem;
+  readonly serverScopeRevision?: string | null;
+}
+
+export interface SqlExplainV2Request {
+  readonly connectionId: string;
+  readonly sql: string;
+}
+
+export interface SqlExplainV2Response {
+  readonly connectionId: string;
+  readonly explainPlanText: string;
+  readonly isReadOnly: boolean;
+  readonly checkedAt?: string | null;
+}
+
+export interface SqlValidateV2Request {
+  readonly connectionId: string;
+  readonly sql: string;
+  readonly basePlanId?: string | null;
+}
+
+export type KnowledgeTransitionAction =
+  | "submit"
+  | "approve"
+  | "retire"
+  | "reject";
+
+export interface KnowledgeTransitionV2Request {
+  readonly action: KnowledgeTransitionAction;
+  readonly expectedVersion: number;
+}
+
+export interface MetricActivateV2Request {
+  readonly expectedVersion: number;
+}
+
+export interface RuntimeSwapV2Request {
+  readonly targetProfileId: string;
+  readonly expectedLeaseId?: string | null;
+}
+
+export interface UpdateRoleMaxRowsV2Request {
+  readonly maxRows: number;
+  readonly expectedPolicyRevision?: string | null;
+}
+
+export interface LaunchBenchmarkV2Request {
+  readonly datasetId: string;
+  readonly profileId: string;
+  readonly mode: BenchmarkRunMode;
+}
+
+export interface CancelBenchmarkV2Response {
+  readonly runId: string;
+  readonly status: string;
+  readonly cancelled: boolean;
+}
+
+export interface AuditFilterParams {
+  readonly stage?: string;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface MetricsSnapshotView {
+  readonly enabled: boolean;
+  readonly requestsTotal: number | null;
+  readonly retriesTotal: number | null;
+  readonly securityViolationsTotal: number | null;
+  readonly clarificationsTotal: number | null;
+  readonly templateBypassesTotal: number | null;
+  readonly outcomesByStatus: Readonly<Record<string, number>>;
+  readonly routingModes: Readonly<Record<string, number>>;
+  readonly otelEnabled: boolean | null;
+}
+
+export interface DashboardDrilldownV2Request {
+  readonly dashboardId: string;
+  readonly widgetId: string;
+  readonly level: string;
+  readonly filterValue?: string | null;
+}
+
+export interface CreateExportV2Request {
+  readonly reportRef: string;
+  readonly format: "csv" | "pdf";
+  readonly expectedPolicyHash?: string | null;
+}
+
+export interface ExportArtifact {
+  readonly exportId: string;
+  readonly format: "csv" | "pdf";
+  readonly filename: string;
+  readonly contentType: string;
+  readonly rowCount: number;
+  readonly truncated: boolean;
+  readonly policyHash: string;
+  readonly expiresAt: string;
+  readonly downloadUrl?: string | null;
+  readonly inlineContent?: string | null;
+}
+
+export interface HistoryClearV2Response {
+  readonly clearedCount: number;
+  readonly clearedAt: string;
+}
+
+export interface ReleaseActionV2Request {
+  readonly releaseId?: string | null;
+  readonly rollbackTag?: string | null;
+  readonly reason?: string | null;
+}
+
+export interface ReleaseActionV2Response {
+  readonly releaseId: string;
+  readonly status: string;
+  readonly activeTag: string;
+  readonly updatedAt: string;
 }

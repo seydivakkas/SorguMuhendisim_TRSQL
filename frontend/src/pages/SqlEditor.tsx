@@ -1,19 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SqlEditorState } from "../types/contracts";
 
 interface SqlEditorProps {
   readonly state: SqlEditorState | null;
   readonly onSubmitForApproval?: (editedSql: string) => void;
   readonly onRequestExplainOnly?: (sql: string) => void;
+  readonly externalError?: string | null;
 }
 
 export function SqlEditor({
   state,
   onSubmitForApproval,
   onRequestExplainOnly,
+  externalError,
 }: SqlEditorProps) {
   const [draftSql, setDraftSql] = useState<string>(state?.currentSql ?? "");
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDraftSql(state?.currentSql ?? "");
+    setNotice(null);
+  }, [state?.currentSql, state?.originalSql]);
 
   if (!state) {
     return (
@@ -39,10 +46,10 @@ export function SqlEditor({
 
   return (
     <section className="sql-editor-panel" aria-label="SQL Editörü ve Plan" role="region">
-      <header>
+      <div className="sql-editor-header">
         <h2>SQL Editörü ve Plan</h2>
         {state.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <label htmlFor="sql-editor-textarea">Doğrulanan SQL (Doğrudan çalıştırma kapalıdır)</label>
       <textarea
@@ -55,11 +62,16 @@ export function SqlEditor({
       />
 
       {needsReapproval && (
-        <p role="alert" data-testid="sql-editor-reapproval-warning">
+        <p role="status" data-testid="sql-editor-reapproval-warning">
           SQL değiştirildi veya henüz onaylanmadı; yürütme için tam L6 doğrulama ve yeni onay gereklidir.
         </p>
       )}
 
+      {externalError && (
+        <p role="alert" data-testid="sql-editor-error">
+          {externalError}
+        </p>
+      )}
       {notice && <p data-testid="sql-editor-notice">{notice}</p>}
 
       <div className="sql-editor-actions">

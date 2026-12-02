@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SettingsView } from "../types/contracts";
 
 interface SettingsProps {
@@ -6,6 +6,8 @@ interface SettingsProps {
   readonly onApproveRelease?: (releaseId: string) => void;
   readonly onTriggerRollback?: (rollbackTag: string) => void;
   readonly onToggleContrast?: (enabled: boolean) => void;
+  readonly externalError?: string | null;
+  readonly externalStatus?: string | null;
 }
 
 export function Settings({
@@ -13,8 +15,16 @@ export function Settings({
   onApproveRelease,
   onTriggerRollback,
   onToggleContrast,
+  externalError,
+  externalStatus,
 }: SettingsProps) {
   const [highContrast, setHighContrast] = useState<boolean>(view?.highContrastEnabled ?? false);
+
+  useEffect(() => {
+    if (view) {
+      setHighContrast(view.highContrastEnabled);
+    }
+  }, [view]);
 
   if (!view) {
     return (
@@ -49,10 +59,10 @@ export function Settings({
       aria-label="Ayarlar ve Çevrimdışı Dağıtım"
       role="region"
     >
-      <header>
+      <div className="settings-header">
         <h2>Ayarlar ve Çevrimdışı Dağıtım</h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <ul data-testid="settings-checks">
         <li>
@@ -66,6 +76,14 @@ export function Settings({
         <li>Geri Dönüş Etiketi: {view.rollbackTag}</li>
       </ul>
 
+      {externalError && (
+        <p role="alert" data-testid="settings-action-error">
+          {externalError}
+        </p>
+      )}
+      {externalStatus && (
+        <p data-testid="settings-action-status">{externalStatus}</p>
+      )}
       {blockingReasons.length > 0 && (
         <p role="alert" data-testid="settings-release-blocked">
           Sürüm engellendi: {blockingReasons.join("; ")}

@@ -27,10 +27,10 @@ export function Audit({ view }: AuditProps) {
 
   return (
     <section className="audit-panel" aria-label="Denetim ve Gözlemlenebilirlik" role="region">
-      <header>
+      <div className="audit-header">
         <h2>Denetim ve Gözlemlenebilirlik</h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <p data-testid="audit-tenant-scope">
         Kiracı Kapsamı: <code>{view.currentTenantId}</code>
@@ -44,8 +44,19 @@ export function Audit({ view }: AuditProps) {
 
       {view.canViewGlobalMetrics ? (
         <div data-testid="audit-global-metrics">
-          <span>Toplam İstek: {view.globalRequestsTotal ?? 0}</span> ·{" "}
-          <span>Güvenlik İhlalleri: {view.globalSecurityViolationsTotal ?? 0}</span>
+          <span>
+            Toplam İstek:{" "}
+            {typeof view.globalRequestsTotal === "number"
+              ? view.globalRequestsTotal
+              : "Ölçüm yok"}
+          </span>{" "}
+          ·{" "}
+          <span>
+            Güvenlik İhlalleri:{" "}
+            {typeof view.globalSecurityViolationsTotal === "number"
+              ? view.globalSecurityViolationsTotal
+              : "Ölçüm yok"}
+          </span>
         </div>
       ) : (
         <p data-testid="audit-global-restricted">

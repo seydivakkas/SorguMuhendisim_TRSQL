@@ -12,13 +12,17 @@ from typing import Protocol
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
+from backend.api.connections import ConnectionAdminService, create_connections_router
+from backend.api.feedback import FeedbackReviewQueue, create_feedback_router
+from backend.api.governance import ApprovalWorkflowService, create_governance_router
 from backend.api.rate_limit import (
     RateLimiter,
     RequestTooLargeError,
     check_connection_ownership,
     validate_request_size,
 )
-from backend.auth import OIDCAuthProvider, OIDCConfig, load_auth_provider, load_role_policies
+from backend.api.studio_v2 import create_studio_v2_router
+from backend.auth import OIDCAuthProvider, OIDCConfig, RolePolicy, load_auth_provider, load_role_policies
 from backend.core.config import (
     AuthSettings,
     DeploymentMode,
@@ -26,10 +30,39 @@ from backend.core.config import (
     resolve_deployment_mode,
     validate_runtime_config,
 )
-from backend.core.contracts import AuthContext, Contract, Dialect, PipelineOutcome, QueryRequest
+from backend.core.contracts import (
+    AuthContext,
+    Contract,
+    Dialect,
+    PipelineOutcome,
+    QueryRequest,
+)
 from backend.core.errors import AuthorizationError, ConfigError, SecurityViolation
-from backend.observability import MetricsCollector
-from backend.orchestration import ExecutionApprovalStore, Pipeline, PlanPreview, build_pipeline_from_env
+from backend.observability import InMemoryAuditSink, MetricsCollector
+from backend.orchestration import (
+    AuditQueryService,
+    BenchmarkLabService,
+    ConnectionRegistry,
+    DashboardService,
+    ExecutionApprovalStore,
+    HitlPlanService,
+    KnowledgeGovernanceService,
+    MetricsCatalogService,
+    Pipeline,
+    PlanConflictError,
+    PlanPreview,
+    PlanStore,
+    ReleaseGateService,
+    RuntimeControlService,
+    ScopedHistoryStore,
+    SecurityPolicyService,
+    StudioConnectionService,
+    StudioSchemaService,
+    TenantSchemaCache,
+    build_adapter_factory_from_env,
+    build_pipeline_from_env,
+    seed_registry_from_single_adapter,
+)
 
 
 class AuthProvider(Protocol):
@@ -94,10 +127,33 @@ class HealthSnapshot(Contract):
     status: ComponentStatus
     ready: bool
     components: tuple[ComponentHealth, ...]
+    queue_depth: int | None = None
+    active_model_profile: str | None = None
+    database_status: ComponentStatus | None = None
     checked_at: datetime
 
 
 ReadinessProbe = Callable[[], bool | ComponentHealth]
+
+
+class _LivePolicyAuthAdapter:
+    """Wraps an AuthProvider so all mounted routers receive live role max_rows overrides."""
+
+    def __init__(self, inner: AuthProvider, security_service: SecurityPolicyService) -> None:
+        self._inner = inner
+        self._security = security_service
+
+    def authenticate(self, token: str | None) -> AuthContext:
+        ctx = self._inner.authenticate(token)
+        return self._security.apply_overrides(ctx)
+
+    def token_expires_at(self, token: str | None) -> datetime | None:
+        fn = getattr(self._inner, "token_expires_at", None)
+        if callable(fn):
+            res = fn(token)
+            if isinstance(res, datetime):
+                return res
+        return None
 
 
 def parse_connection_owners_env(raw: str | None) -> dict[str, tuple[str, ...]] | None:
@@ -183,6 +239,14 @@ def _extract_bearer_token(authorization: str | None) -> str | None:
     return None
 
 
+def _resolve_knowledge_base(pipeline: Pipeline | None, explicit_knowledge: object | None) -> object | None:
+    if explicit_knowledge is not None:
+        return explicit_knowledge
+    if pipeline is None:
+        return None
+    return getattr(pipeline.stages.knowledge, "_kb", None)
+
+
 def create_app(
     pipeline: Pipeline,
     auth_provider: AuthProvider,
@@ -198,14 +262,23 @@ def create_app(
     readiness_probes: Mapping[str, ReadinessProbe] | None = None,
     now: Callable[[], datetime] | None = None,
     approval_store: ExecutionApprovalStore | None = None,
+    mandatory_hitl: bool | None = None,
+    queue_depth_probe: Callable[[], int | None] | None = None,
+    active_model_profile_probe: Callable[[], str | None] | None = None,
+    connection_registry: ConnectionRegistry | None = None,
+    connection_admin_service: ConnectionAdminService | None = None,
+    governance_service: ApprovalWorkflowService | None = None,
+    feedback_queue: FeedbackReviewQueue | None = None,
+    audit_sink: InMemoryAuditSink | None = None,
+    knowledge: object | None = None,
+    role_policies: dict[str, RolePolicy] | None = None,
+    studio_runtime: RuntimeControlService | None = None,
+    studio_benchmarks: BenchmarkLabService | None = None,
+    studio_release: ReleaseGateService | None = None,
+    studio_security: SecurityPolicyService | None = None,
 ) -> FastAPI:
-    """Create the L1 FastAPI application with auth, rate limiting, ownership, and HITL plan routes.
-
-    Authenticated requests are limited per ``tenant:user``. Failed authentication
-    attempts are limited per client address *before* the token is checked, so
-    bearer tokens cannot be brute-forced (``auth_failure_limiter``, default 10/min).
-    """
-    app = FastAPI(title="TRSQL", version="1.0.0")
+    """Create the L1 FastAPI application with auth, rate limiting, ownership, and Studio V2 routes."""
+    app = FastAPI(title="TRSQL", version="2.0.0")
     limiter = rate_limiter or RateLimiter(auth_settings)
     failures = auth_failure_limiter or RateLimiter(limit_per_minute=_AUTH_FAILURES_PER_MINUTE)
     approvals = approval_store or ExecutionApprovalStore()
@@ -214,6 +287,125 @@ def create_app(
         if fail_closed_ownership is None
         else fail_closed_ownership
     )
+    effective_mandatory_hitl = (
+        mandatory_hitl
+        if mandatory_hitl is not None
+        else (deployment_mode is DeploymentMode.PRODUCTION and connection_registry is not None)
+    )
+
+    shared_audit = audit_sink
+    if shared_audit is None and pipeline is not None:
+        maybe_sink = getattr(pipeline.audit, "_sink", None)
+        if isinstance(maybe_sink, InMemoryAuditSink):
+            shared_audit = maybe_sink
+    if shared_audit is None:
+        shared_audit = InMemoryAuditSink()
+
+    registry = connection_registry or ConnectionRegistry()
+    if connection_registry is None and pipeline is not None:
+        executor_adapter = getattr(pipeline.stages.executor, "adapter", None)
+        if executor_adapter is not None:
+            seed_registry_from_single_adapter(
+                registry,
+                adapter=executor_adapter,
+                connection_owners=connection_owners,
+            )
+
+    default_factory = build_adapter_factory_from_env()
+    studio_conns = StudioConnectionService(
+        registry=registry,
+        default_factory=default_factory,
+        connection_owners=connection_owners,
+        enforce_ownership=enforce_ownership,
+        audit_sink=shared_audit,
+    )
+    schema_service = StudioSchemaService(studio_conns)
+    schema_cache = TenantSchemaCache()
+    history_store = ScopedHistoryStore(audit_sink=shared_audit)
+
+    plan_service: HitlPlanService | None = None
+    dashboard_service: DashboardService | None = None
+    if pipeline is not None:
+        plan_store = PlanStore()
+
+        def _on_exec(
+            auth_ctx: AuthContext,
+            req_id: object,
+            conn_id: str,
+            plan_h: str,
+            schema_h: str,
+            rep: object,
+            appr: object,
+            res: object,
+        ) -> None:
+            if dashboard_service is not None:
+                from uuid import UUID
+
+                from backend.core.contracts import ApprovedQuery, ExecutionResult, ResultReport
+
+                if (
+                    isinstance(req_id, UUID)
+                    and isinstance(rep, ResultReport)
+                    and isinstance(appr, ApprovedQuery)
+                    and isinstance(res, ExecutionResult)
+                ):
+                    dashboard_service.record_execution(
+                        auth=auth_ctx,
+                        request_id=req_id,
+                        connection_id=conn_id,
+                        plan_hash=plan_h,
+                        schema_hash=schema_h,
+                        report=rep,
+                        approved=appr,
+                        execution_result=res,
+                    )
+
+        plan_service = HitlPlanService(
+            pipeline=pipeline,
+            connections=studio_conns,
+            approvals=approvals,
+            plan_store=plan_store,
+            history_store=history_store,
+            metrics=metrics,
+            on_execution_complete=_on_exec,
+        )
+        dashboard_service = DashboardService(
+            connections=studio_conns,
+            plan_service=plan_service,
+            audit_sink=shared_audit,
+        )
+
+    security_svc = studio_security or SecurityPolicyService(
+        role_policies=role_policies,
+        schema_cache=schema_cache,
+        audit_sink=shared_audit,
+        on_policy_change=(plan_service.invalidate_pending if plan_service is not None else None),
+    )
+    live_auth_provider = _LivePolicyAuthAdapter(auth_provider, security_svc)
+
+    kb_obj = _resolve_knowledge_base(pipeline, knowledge)
+    knowledge_svc = KnowledgeGovernanceService(knowledge_base=kb_obj, audit_sink=shared_audit)
+    metrics_catalog_svc = MetricsCatalogService(
+        knowledge_base=kb_obj,
+        connections=studio_conns,
+        schema_cache=schema_cache,
+        audit_sink=shared_audit,
+    )
+    runtime_svc = studio_runtime or RuntimeControlService(
+        queue_depth_probe=queue_depth_probe,
+        audit_sink=shared_audit,
+    )
+    benchmark_svc = studio_benchmarks or BenchmarkLabService(audit_sink=shared_audit)
+    audit_svc = AuditQueryService(audit_sink=shared_audit, metrics=metrics)
+    release_svc = studio_release or ReleaseGateService(audit_sink=shared_audit)
+
+    conn_admin_svc = connection_admin_service or ConnectionAdminService(
+        registry=registry,
+        default_factory=default_factory,
+        audit_sink=shared_audit,
+    )
+    gov_svc = governance_service or ApprovalWorkflowService(audit_sink=shared_audit)
+    fb_queue = feedback_queue or FeedbackReviewQueue()
 
     async def enforce_payload_size(request: Request) -> None:
         raw_len = request.headers.get("content-length")
@@ -244,12 +436,12 @@ def create_app(
             )
         token = _extract_bearer_token(authorization)
         try:
-            return auth_provider.authenticate(token)
+            return live_auth_provider.authenticate(token)
         except AuthorizationError as exc:
             failures.check(client_key)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
-    def authorize_request(body: QueryBody, auth: AuthContext) -> QueryRequest:
+    def _check_rate_limit(auth: AuthContext) -> None:
         allowed, value = limiter.check_auth(auth)
         if not allowed:
             raise HTTPException(
@@ -257,12 +449,18 @@ def create_app(
                 detail="İstek limiti aşıldı; lütfen daha sonra tekrar deneyin.",
                 headers={"Retry-After": str(value)},
             )
+
+    def _validate_text_size(question: str) -> None:
         try:
-            validate_request_size(body.question, max_payload_bytes=max_payload_bytes)
+            validate_request_size(question, max_payload_bytes=max_payload_bytes)
         except RequestTooLargeError as exc:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    def authorize_request(body: QueryBody, auth: AuthContext) -> QueryRequest:
+        _check_rate_limit(auth)
+        _validate_text_size(body.question)
         try:
             check_connection_ownership(
                 body.connection_id,
@@ -321,10 +519,16 @@ def create_app(
             if all_ok
             else (ComponentStatus.DEGRADED if any_degraded else ComponentStatus.UNAVAILABLE)
         )
+        db_comp = next((c for c in components if c.name == "database"), None)
+        q_depth = queue_depth_probe() if queue_depth_probe is not None else None
+        active_prof = active_model_profile_probe() if active_model_profile_probe is not None else None
         return HealthSnapshot(
             status=overall,
             ready=all_ok,
             components=tuple(components),
+            queue_depth=q_depth,
+            active_model_profile=active_prof,
+            database_status=db_comp.status if db_comp is not None else None,
             checked_at=timestamp,
         )
 
@@ -349,7 +553,8 @@ def create_app(
         response: Response,
         auth: AuthContext = Depends(current_user),
     ) -> HealthSnapshot:
-        if "admin" not in auth.roles and "operator" not in auth.roles:
+        roles_lower = {r.lower() for r in auth.roles}
+        if "admin" not in roles_lower and "operator" not in roles_lower:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Ayrıntılı hazır olma durumu için yetkili rol gerekir.",
@@ -361,9 +566,23 @@ def create_app(
 
     @app.get("/metrics")
     def get_metrics(auth: AuthContext = Depends(current_user)) -> dict[str, object]:
-        # Security counters reveal attack activity; never serve them anonymously.
+        if "admin" not in {r.lower() for r in auth.roles}:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Metrik uç noktası için yönetici (admin) yetkisi gereklidir.",
+            )
         if metrics is None:
-            return {"enabled": False}
+            return {
+                "enabled": False,
+                "requests_total": None,
+                "retries_total": None,
+                "security_violations_total": None,
+                "clarifications_total": None,
+                "template_bypasses_total": None,
+                "outcomes_by_status": {},
+                "routing_modes": {},
+                "otel_enabled": None,
+            }
         snap = metrics.snapshot()
         return {
             "enabled": True,
@@ -384,6 +603,11 @@ def create_app(
 
     @app.post("/v1/query", response_model=PipelineOutcome, dependencies=[Depends(enforce_payload_size)])
     def query(body: QueryBody, auth: AuthContext = Depends(current_user)) -> PipelineOutcome:
+        if effective_mandatory_hitl:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Zorunlu insan onayı (HITL) etkin; doğrudan /v1/query yürütmesi kapalıdır.",
+            )
         request = authorize_request(body, auth)
         return pipeline.run(request, auth)
 
@@ -392,13 +616,32 @@ def create_app(
         body: PlanCommitBody,
         auth: AuthContext = Depends(current_user),
     ) -> dict[str, str]:
-        check_connection_ownership(
-            body.connection_id,
-            auth,
-            connection_owners,
-            fail_closed=enforce_ownership,
-        )
+        try:
+            check_connection_ownership(
+                body.connection_id,
+                auth,
+                connection_owners,
+                fail_closed=enforce_ownership,
+            )
+        except AuthorizationError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
         ts = now() if now is not None else None
+        if plan_service is not None:
+            try:
+                return plan_service.commit_v1_plan(
+                    auth=auth,
+                    connection_id=body.connection_id,
+                    scope_hash=body.scope_hash,
+                    dialect=body.dialect,
+                    sql=body.sql,
+                    now=ts,
+                )
+            except (AuthorizationError, SecurityViolation) as exc:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except PlanConflictError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
         tok = approvals.issue_approval(
             auth=auth,
             connection_id=body.connection_id,
@@ -433,6 +676,19 @@ def create_app(
             auth,
         )
         ts = now() if now is not None else None
+        if plan_service is not None:
+            try:
+                return plan_service.execute_v1_approved(
+                    auth=auth,
+                    token_id=body.token_id,
+                    question=request.question,
+                    connection_id=body.connection_id,
+                    scope_hash=body.scope_hash,
+                    expected_sql=body.expected_sql,
+                    now=ts,
+                )
+            except (AuthorizationError, SecurityViolation) as exc:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
         try:
             approvals.verify_and_consume(
                 token_id=body.token_id,
@@ -445,6 +701,38 @@ def create_app(
         except (AuthorizationError, SecurityViolation) as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
         return pipeline.run(request, auth)
+
+    # Mount V1 governance/connections/feedback routers + Studio V2 router
+    app.include_router(
+        create_connections_router(conn_admin_svc, live_auth_provider, auth_failure_limiter=failures)
+    )
+    app.include_router(create_governance_router(gov_svc, live_auth_provider, auth_failure_limiter=failures))
+    app.include_router(
+        create_feedback_router(fb_queue, authenticate=live_auth_provider, auth_failure_limiter=failures)
+    )
+    app.include_router(
+        create_studio_v2_router(
+            current_user_dep=current_user,
+            enforce_payload_dep=enforce_payload_size,
+            check_rate_limit=_check_rate_limit,
+            validate_text_size=_validate_text_size,
+            auth_provider=live_auth_provider,
+            connections=studio_conns,
+            schema_service=schema_service,
+            plan_service=plan_service,
+            knowledge_service=knowledge_svc,
+            metrics_catalog=metrics_catalog_svc,
+            runtime_service=runtime_svc,
+            security_service=security_svc,
+            benchmark_service=benchmark_svc,
+            audit_service=audit_svc,
+            dashboard_service=dashboard_service,
+            history_store=history_store,
+            release_service=release_svc,
+            metrics_collector=metrics,
+            now=now,
+        )
+    )
 
     return app
 
@@ -514,8 +802,56 @@ def create_default_app() -> FastAPI:
         required_secret_envs=required_secrets,
     )
 
+    hitl_env = os.environ.get("TRSQL_MANDATORY_HITL", "").strip().lower()
+    if hitl_env in {"1", "true", "yes"}:
+        mandatory_hitl = True
+    elif hitl_env in {"0", "false", "no"}:
+        if mode is DeploymentMode.PRODUCTION:
+            raise ConfigError("Üretim modunda TRSQL_MANDATORY_HITL devre dışı bırakılamaz.")
+        mandatory_hitl = False
+    elif hitl_env:
+        raise ConfigError(f"Geçersiz TRSQL_MANDATORY_HITL değeri: {hitl_env!r}")
+    else:
+        mandatory_hitl = mode is DeploymentMode.PRODUCTION
+
     metrics = MetricsCollector()
-    pipeline = build_pipeline_from_env(effective_settings, metrics=metrics)
+    shared_audit = InMemoryAuditSink()
+    pipeline = build_pipeline_from_env(effective_settings, audit_sink=shared_audit, metrics=metrics)
+
+    registry = ConnectionRegistry()
+    adapter_obj = getattr(pipeline.stages.executor, "adapter", None)
+    if adapter_obj is not None:
+        secret_ref = "env:TRSQL_PG_DSN" if (dialect == "postgres" or pg_dsn) else "env:TRSQL_SQLITE_PATH"
+        owners_for_seed = connection_owners or {"default": ("t-demo",)}
+        seed_registry_from_single_adapter(
+            registry,
+            adapter=adapter_obj,
+            connection_owners=owners_for_seed,
+            secret_ref=secret_ref,
+        )
+
+    def _db_probe() -> ComponentHealth:
+        if adapter_obj is None:
+            return ComponentHealth(
+                name="database",
+                status=ComponentStatus.UNAVAILABLE,
+                message="veritabanı bağdaştırıcısı yok",
+            )
+        try:
+            adapter_obj.introspect()
+            return ComponentHealth(name="database", status=ComponentStatus.OK)
+        except Exception:
+            return ComponentHealth(
+                name="database",
+                status=ComponentStatus.UNAVAILABLE,
+                message="bileşen erişilemiyor",
+            )
+
+    probes: dict[str, ReadinessProbe] = {
+        "database": _db_probe,
+        "pipeline": lambda: True,
+        "ownership": lambda: (mode is not DeploymentMode.PRODUCTION) or bool(connection_owners),
+    }
 
     return create_app(
         pipeline,
@@ -525,4 +861,27 @@ def create_default_app() -> FastAPI:
         metrics=metrics,
         deployment_mode=mode,
         fail_closed_ownership=(mode is DeploymentMode.PRODUCTION),
+        readiness_probes=probes,
+        mandatory_hitl=mandatory_hitl,
+        active_model_profile_probe=lambda: effective_settings.model.adapter,
+        connection_registry=registry,
+        audit_sink=shared_audit,
+        role_policies=policies,
     )
+
+
+__all__ = [
+    "ApprovedQueryBody",
+    "AuthProvider",
+    "ComponentHealth",
+    "ComponentStatus",
+    "HealthSnapshot",
+    "PlanCommitBody",
+    "QueryBody",
+    "ReadinessProbe",
+    "StartupCheck",
+    "create_app",
+    "create_default_app",
+    "evaluate_startup_check",
+    "parse_connection_owners_env",
+]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -224,3 +225,40 @@ class OIDCAuthProvider:
             raise AuthorizationError("bilinmeyen veya tanımsız OIDC rolü")
 
         return _merge_contexts(matched_contexts, frozenset(matched_roles))
+
+    def token_expires_at(self, token: str | None) -> datetime | None:
+        """Return UTC expiration timestamp from a verified JWT ``exp`` claim, if present."""
+        if not token or not token.strip():
+            return None
+        raw_token = token.strip()
+        jwt_mod = _load_jwt()
+        jwt_err: type[Exception] = jwt_mod.PyJWTError
+        try:
+            header = jwt_mod.get_unverified_header(raw_token)
+            alg = header.get("alg")
+            if not isinstance(alg, str) or alg == "none" or alg not in self._config.algorithms:
+                return None
+            kid = header.get("kid")
+            jwk = self._select_signing_key(kid if isinstance(kid, str) and kid else None)
+            payload: dict[str, Any] = jwt_mod.decode(
+                raw_token,
+                key=jwk.key,
+                algorithms=list(self._config.algorithms),
+                audience=self._config.audience,
+                issuer=self._config.issuer,
+                leeway=self._config.leeway_seconds,
+                options={
+                    "require": ["exp", "iss", "aud", self._config.user_claim],
+                    "verify_signature": True,
+                    "verify_exp": True,
+                    "verify_nbf": True,
+                    "verify_iss": True,
+                    "verify_aud": True,
+                },
+            )
+        except (jwt_err, AuthorizationError):
+            return None
+        exp = payload.get("exp")
+        if isinstance(exp, (int, float)):
+            return datetime.fromtimestamp(float(exp), tz=UTC)
+        return None

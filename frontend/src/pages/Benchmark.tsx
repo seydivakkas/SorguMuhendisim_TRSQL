@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BenchmarkRunMode, ExperimentView } from "../types/contracts";
 
 interface BenchmarkProps {
@@ -8,9 +8,16 @@ interface BenchmarkProps {
     profileId: string;
     mode: BenchmarkRunMode;
   }) => void;
+  readonly onCancelRun?: (runId: string) => void;
+  readonly externalError?: string | null;
 }
 
-export function Benchmark({ view, onLaunchRun }: BenchmarkProps) {
+export function Benchmark({
+  view,
+  onLaunchRun,
+  onCancelRun,
+  externalError,
+}: BenchmarkProps) {
   const [selectedDatasetId, setSelectedDatasetId] = useState<string>(
     view?.availableDatasets[0]?.datasetId ?? "",
   );
@@ -19,6 +26,22 @@ export function Benchmark({ view, onLaunchRun }: BenchmarkProps) {
   );
   const [mode, setMode] = useState<BenchmarkRunMode>("synthetic_dry_run");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!view) {
+      setSelectedDatasetId("");
+      setSelectedProfileId("");
+      return;
+    }
+    setSelectedDatasetId((prev) =>
+      view.availableDatasets.some((d) => d.datasetId === prev)
+        ? prev
+        : (view.availableDatasets[0]?.datasetId ?? ""),
+    );
+    setSelectedProfileId((prev) =>
+      view.availableProfiles.includes(prev) ? prev : (view.availableProfiles[0] ?? ""),
+    );
+  }, [view]);
 
   if (!view) {
     return (
@@ -78,10 +101,10 @@ export function Benchmark({ view, onLaunchRun }: BenchmarkProps) {
 
   return (
     <section className="benchmark-panel" aria-label="Benchmark Laboratuvarı" role="region">
-      <header className="benchmark-header">
+      <div className="benchmark-header">
         <h2>Benchmark Laboratuvarı</h2>
         {view.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <form onSubmit={handleSubmit} data-testid="benchmark-launch-form">
         <select
@@ -130,15 +153,39 @@ export function Benchmark({ view, onLaunchRun }: BenchmarkProps) {
           {guard.reason}
         </p>
       )}
+      {externalError && (
+        <p role="alert" data-testid="benchmark-error-message">
+          {externalError}
+        </p>
+      )}
       {statusMessage && <p data-testid="benchmark-status">{statusMessage}</p>}
 
       <ul className="benchmark-history" data-testid="benchmark-history-list">
-        {view.previousRuns.map((run) => (
-          <li key={run.runId} data-testid={`run-row-${run.runId}`}>
-            {run.datasetId} · {run.profileId} · {run.mode} · EX:{" "}
-            {run.exRate === null ? "Ölçüm yok" : `${(run.exRate * 100).toFixed(1)}%`}
-          </li>
-        ))}
+        {view.previousRuns.map((run) => {
+          const isCancelable =
+            run.status === "running" ||
+            run.status === "queued" ||
+            (run.status === undefined && run.exRate === null);
+          return (
+            <li key={run.runId} data-testid={`run-row-${run.runId}`}>
+              <span>
+                {run.datasetId} · {run.profileId} · {run.mode}
+                {run.status ? ` · ${run.status}` : ""} · EX:{" "}
+                {run.exRate === null ? "Ölçüm yok" : `${(run.exRate * 100).toFixed(1)}%`}
+              </span>
+              {isCancelable && onCancelRun && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onCancelRun(run.runId)}
+                  data-testid={`cancel-run-${run.runId}`}
+                >
+                  İptal Et
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

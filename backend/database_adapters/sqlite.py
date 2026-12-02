@@ -161,17 +161,43 @@ class SQLiteAdapter:
             cur = conn.execute(query.sql)
             rows = cur.fetchmany(query.max_rows + 1)
             columns = tuple(d[0] for d in cur.description or ())
+            truncated = len(rows) > query.max_rows
+            if not truncated and len(rows) == query.max_rows and query.probe_sql:
+                try:
+                    probe_rows = conn.execute(query.probe_sql).fetchmany(query.max_rows + 1)
+                    truncated = len(probe_rows) > query.max_rows
+                except sqlite3.Error:
+                    truncated = False
         except sqlite3.Error as exc:
             raise ExecutionError("sorgu yürütülemedi") from exc
         finally:
             conn.close()
-        truncated = len(rows) > query.max_rows
         return ExecutionResult(
             columns=columns,
             rows=tuple(tuple(r) for r in rows[: query.max_rows]),
             truncated=truncated,
             elapsed_ms=(time.perf_counter() - started) * 1000,
         )
+
+    def explain(self, query: ApprovedQuery) -> str:
+        """Return non-executing ``EXPLAIN QUERY PLAN`` output for an approved SELECT query."""
+        if query.dialect is not Dialect.SQLITE:
+            raise ExecutionError("Sorgu diyalekti SQLite değil")
+        conn = self._connect()
+        conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, _MAX_VALUE_BYTES)
+        conn.set_authorizer(_scoped_authorizer(query.auth) if query.auth is not None else _authorizer)
+        deadline = time.monotonic() + query.timeout_ms / 1000
+        conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 1000)
+        try:
+            cur = conn.execute(f"EXPLAIN QUERY PLAN {query.sql}")
+            rows = cur.fetchall()
+        except sqlite3.Error as exc:
+            raise ExecutionError("EXPLAIN planı oluşturulamadı") from exc
+        finally:
+            conn.close()
+        if not rows:
+            return "(boş EXPLAIN planı)"
+        return "\n".join(" | ".join(str(col) for col in row) for row in rows)
 
     def sample_values(
         self,

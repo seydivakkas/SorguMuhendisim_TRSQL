@@ -1,0 +1,529 @@
+/* Shared Panel Styling for all 16 Modular F11 Pages */
+
+.overview-panel,
+.workspace-panel,
+.connections-panel,
+.schema-graph-panel,
+.schema-explorer-panel,
+.sql-editor-panel,
+.knowledge-panel,
+.metrics-panel,
+.runtime-panel,
+.security-panel,
+.benchmark-panel,
+.compare-panel,
+.audit-panel,
+.dashboard-panel,
+.history-panel,
+.settings-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.overview-header,
+.connections-header,
+.schema-graph-header,
+.schema-explorer-header,
+.knowledge-header,
+.metrics-header,
+.runtime-header,
+.security-header,
+.benchmark-header,
+.compare-header,
+.workspace-panel > header,
+.sql-editor-panel > header,
+.audit-panel > header,
+.dashboard-panel > header,
+.history-panel > header,
+.settings-panel > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.overview-panel h2,
+.workspace-panel h2,
+.connections-panel h2,
+.schema-graph-panel h2,
+.schema-explorer-panel h2,
+.sql-editor-panel h2,
+.knowledge-panel h2,
+.metrics-panel h2,
+.runtime-panel h2,
+.security-panel h2,
+.benchmark-panel h2,
+.compare-panel h2,
+.audit-panel h2,
+.dashboard-panel h2,
+.history-panel h2,
+.settings-panel h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* Shared semantic alerts inside 16 pages */
+.overview-panel [role="alert"],
+.workspace-panel [role="alert"],
+.connections-panel [role="alert"],
+.sql-editor-panel [role="alert"],
+.knowledge-panel [role="alert"],
+.metrics-panel [role="alert"],
+.runtime-panel [role="alert"],
+.security-panel [role="alert"],
+.benchmark-panel [role="alert"],
+.compare-panel [role="alert"],
+.audit-panel [role="alert"],
+.dashboard-panel [role="alert"],
+.history-panel [role="alert"],
+.settings-panel [role="alert"] {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+/* Shared buttons, inputs, selects, textareas inside 16 pages */
+.workspace-actions button,
+.connections-panel button,
+.schema-explorer-list button,
+.sql-editor-actions button,
+.knowledge-list button,
+.metrics-list button,
+.runtime-profiles button,
+.security-panel button,
+.benchmark-panel button,
+.dashboard-panel button,
+.history-panel button,
+.settings-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 38px;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.workspace-actions button:hover:not(:disabled),
+.connections-panel button:hover:not(:disabled),
+.schema-explorer-list button:hover:not(:disabled),
+.sql-editor-actions button:hover:not(:disabled),
+.knowledge-list button:hover:not(:disabled),
+.metrics-list button:hover:not(:disabled),
+.runtime-profiles button:hover:not(:disabled),
+.security-panel button:hover:not(:disabled),
+.benchmark-panel button:hover:not(:disabled),
+.dashboard-panel button:hover:not(:disabled),
+.history-panel button:hover:not(:disabled),
+.settings-actions button:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.connections-panel button:disabled,
+.workspace-actions button:disabled,
+.sql-editor-actions button:disabled,
+.knowledge-list button:disabled,
+.metrics-list button:disabled,
+.runtime-profiles button:disabled,
+.benchmark-panel button:disabled,
+.dashboard-panel button:disabled,
+.settings-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.connections-panel input,
+.connections-panel select,
+.schema-explorer-panel input,
+.sql-editor-panel textarea,
+.knowledge-filters select,
+.security-panel input,
+.security-panel select,
+.benchmark-panel select,
+.audit-panel select {
+  min-height: 38px;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9rem;
+  max-width: 100%;
+}
+
+.sql-editor-panel textarea {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.5;
+  background: var(--surface-muted);
+}
+
+.sql-editor-panel pre {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  background: var(--surface-code);
+  color: #e2e8f0;
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+  max-width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
+}
+
+/* Form rows */
+.connections-panel form,
+.security-panel form,
+.benchmark-panel form,
+.knowledge-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.workspace-actions,
+.sql-editor-actions,
+.connection-manual-select,
+.dashboard-export-actions,
+.history-controls,
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+/* F11.01 Overview */
+.overview-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem;
+}
+
+.overview-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.overview-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.overview-value {
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.overview-sub,
+.overview-timestamp {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.overview-components {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.5rem;
+}
+
+.overview-components li {
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+/* Lists across Connections, Knowledge, Metrics, Runtime, Security, Benchmark, Audit, History, Settings */
+.connection-list,
+.schema-graph-edges,
+.schema-explorer-list,
+.knowledge-list,
+.metrics-list,
+.runtime-profiles,
+.security-roles,
+.paired-preview ul,
+.benchmark-history,
+.audit-panel ol,
+.history-panel ul,
+.settings-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.connection-list li,
+.schema-graph-edges li,
+.schema-explorer-list li,
+.knowledge-list li,
+.metrics-list li,
+.runtime-profiles li,
+.security-roles li,
+.paired-preview li,
+.benchmark-history li,
+.audit-panel ol li,
+.history-panel ul li,
+.settings-panel ul li {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  word-break: break-word;
+}
+
+.knowledge-list li,
+.metrics-list li,
+.audit-panel ol li {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* F11.04 SchemaGraph & F11.05 SchemaExplorer */
+.schema-graph-nodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.85rem;
+}
+
+.schema-node-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.85rem 1rem;
+}
+
+.schema-node-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  color: var(--primary);
+}
+
+.schema-node-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.schema-explorer-detail {
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 0.9rem 1rem;
+}
+
+.schema-explorer-detail h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+
+.schema-explorer-detail p {
+  margin: 0.2rem 0;
+}
+
+/* F11.09 Runtime metrics grid */
+.runtime-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.75rem;
+}
+
+.runtime-metrics > div {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+/* F11.10 Security paired preview */
+.paired-preview {
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.paired-preview h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+/* F11.12 Compare */
+.compare-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.9rem;
+}
+
+.compare-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.95rem 1rem;
+}
+
+.compare-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.compare-card p {
+  margin: 0.25rem 0;
+  font-size: 0.88rem;
+}
+
+.compare-delta {
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--ok-soft);
+  border: 1px solid var(--ok);
+  font-size: 0.95rem;
+}
+
+/* F11.14 Dashboard */
+.dashboard-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.75rem;
+}
+
+.dashboard-kpis article {
+  padding: 0.8rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dashboard-widgets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.85rem;
+}
+
+.dashboard-widgets article {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.dashboard-widgets h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.dashboard-widgets ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+/* Isolated horizontal scroll for tables */
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 960px) {
+  .workspace-actions button,
+  .connections-panel button,
+  .schema-explorer-list button,
+  .sql-editor-actions button,
+  .knowledge-list button,
+  .metrics-list button,
+  .runtime-profiles button,
+  .security-panel button,
+  .benchmark-panel button,
+  .dashboard-panel button,
+  .history-panel button,
+  .settings-actions button {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 520px) {
+  .overview-panel,
+  .workspace-panel,
+  .connections-panel,
+  .schema-graph-panel,
+  .schema-explorer-panel,
+  .sql-editor-panel,
+  .knowledge-panel,
+  .metrics-panel,
+  .runtime-panel,
+  .security-panel,
+  .benchmark-panel,
+  .compare-panel,
+  .audit-panel,
+  .dashboard-panel,
+  .history-panel,
+  .settings-panel {
+    padding: 0.9rem;
+  }
+
+  .workspace-actions button,
+  .connections-panel button,
+  .sql-editor-actions button,
+  .dashboard-panel button,
+  .history-panel button,
+  .settings-actions button {
+    min-height: 44px;
+    width: 100%;
+  }
+}

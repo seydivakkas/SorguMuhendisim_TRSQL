@@ -55,6 +55,7 @@ from backend.api.rate_limit import (
     check_connection_ownership,
     validate_request_size,
 )
+from backend.api.studio_v2 import create_studio_v2_router
 
 __all__ = [
     "ApprovalRecord",
@@ -92,6 +93,7 @@ __all__ = [
     "create_default_app",
     "create_feedback_router",
     "create_governance_router",
+    "create_studio_v2_router",
     "evaluate_startup_check",
     "parse_connection_owners_env",
     "validate_request_size",

@@ -8,13 +8,14 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from backend.core.config import Settings, load_settings
-from backend.core.contracts import Dialect, MentionKind
+from backend.core.contracts import ConnectionDescriptor, Dialect, MentionKind
 from backend.core.errors import ConfigError, ExecutionError
 from backend.core.ports import AuditSink, DatabaseAdapter, EmbeddingAdapter, ModelAdapter
 from backend.database_adapters import PostgresAdapter, SQLiteAdapter
 from backend.knowledge_base import InMemoryKnowledgeBase, load_knowledge_base
 from backend.model_engine import create_embedding_adapter, create_model_adapter
 from backend.observability import InMemoryAuditSink, JsonlAuditSink, MetricsCollector
+from backend.orchestration.connections import AdapterFactory
 from backend.orchestration.factory import build_default_pipeline, build_hybrid_pipeline
 from backend.orchestration.pipeline import Pipeline
 from backend.rag import DeterministicHashEmbedder
@@ -73,6 +74,34 @@ def build_database_adapter_from_env(
         )
 
     raise ConfigError(f"Desteklenmeyen veritabanı lehçesi: {raw_dialect!r}")
+
+
+def build_adapter_factory_from_env(settings: Settings | None = None) -> AdapterFactory:
+    """Create a descriptor-driven :class:`AdapterFactory` resolving secret refs via env vars."""
+    active_settings = settings or Settings()
+
+    def _factory(descriptor: ConnectionDescriptor) -> DatabaseAdapter:
+        raw_ref = descriptor.secret_ref.strip()
+        env_key = raw_ref[4:].strip() if raw_ref.startswith("env:") else raw_ref
+        resolved = os.environ.get(env_key, "").strip()
+        if descriptor.dialect is Dialect.SQLITE:
+            target_path = resolved or os.environ.get("TRSQL_SQLITE_PATH", "").strip()
+            if not target_path or not Path(target_path).is_file():
+                raise ConfigError("SQLite veritabanı dosyası bulunamadı.")
+            return SQLiteAdapter(Path(target_path))
+        if descriptor.dialect is Dialect.POSTGRES:
+            if not resolved or not _has_pg_dsn_syntax(resolved):
+                raise ConfigError("PostgreSQL bağlantı dizesi geçersiz veya eksik.")
+            return PostgresAdapter(
+                env_key,
+                allowed_schemas=descriptor.allowed_schemas or ("public",),
+                statement_timeout_ms=active_settings.execution.timeout_ms,
+                max_explain_cost=active_settings.validation.max_explain_cost,
+                max_explain_rows=active_settings.validation.max_explain_rows,
+            )
+        raise ConfigError(f"Desteklenmeyen veritabanı lehçesi: {descriptor.dialect.value}")
+
+    return _factory
 
 
 def build_embedder_from_env(

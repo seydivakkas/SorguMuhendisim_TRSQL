@@ -398,6 +398,8 @@ class ApprovedQuery(Contract):
     # Identity the query was approved for. Adapters use it for database-level
     # defense in depth (SQLite authorizer allow-list, PostgreSQL RLS context).
     auth: AuthContext | None = None
+    # Optional LIMIT (max_rows + 1) AST-derived probe SQL used solely to detect row-cap truncation.
+    probe_sql: str | None = None
 
     @model_validator(mode="after")
     def _must_be_approved(self) -> ApprovedQuery:

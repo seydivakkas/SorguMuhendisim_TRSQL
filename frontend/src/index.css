@@ -1,28 +1,6 @@
-:root {
-  color-scheme: light;
-  --bg: #f3f6fb;
-  --surface: #ffffff;
-  --surface-muted: #f8fafd;
-  --surface-code: #0f172a;
-  --border: #dce4f0;
-  --border-strong: #c2cfe2;
-  --text: #102038;
-  --text-muted: #52647d;
-  --primary: #14539a;
-  --primary-hover: #0e3f78;
-  --primary-soft: #e9f2fc;
-  --ok: #0d7a53;
-  --ok-soft: #e6f6ef;
-  --warn: #a35d00;
-  --warn-soft: #fff5e4;
-  --danger: #b42318;
-  --danger-soft: #fef2f2;
-  --shadow-sm: 0 1px 2px rgba(16, 32, 56, 0.06);
-  --shadow-md: 0 8px 24px rgba(16, 32, 56, 0.08);
-  --radius: 12px;
-  --radius-sm: 8px;
-  font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-}
+@import "./styles/tokens.css";
+@import "./styles/shell.css";
+@import "./styles/pages.css";
 
 * {
   box-sizing: border-box;
@@ -47,8 +25,9 @@ textarea {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--primary);
+textarea:focus-visible,
+a:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -170,13 +149,19 @@ textarea:focus-visible {
 .health-pill.ok {
   background: var(--ok-soft);
   color: var(--ok);
-  border-color: #a7dfc8;
+  border-color: var(--ok);
+}
+
+.health-pill.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: var(--warn);
 }
 
 .health-pill.down {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: #f3c1bc;
+  border-color: var(--danger);
 }
 
 .health-dot {

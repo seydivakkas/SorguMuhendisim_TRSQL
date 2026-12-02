@@ -53,10 +53,10 @@ export function QueryWorkspace({
 
   return (
     <section className="workspace-panel" aria-label="Türkçe SQL Çalışma Alanı" role="region">
-      <header>
+      <div className="workspace-header">
         <h2>Türkçe SQL Çalışma Alanı</h2>
         {state.isSyntheticFixture && <span className="badge warn">Sentetik Test Verisi</span>}
-      </header>
+      </div>
 
       <p data-testid="workspace-stage">
         Durum: <strong>{state.stage}</strong> · Bağlantı: <code>{state.connectionId}</code>
