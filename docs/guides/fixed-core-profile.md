@@ -4,7 +4,7 @@
 Set TRSQL_CONFIG=configs/fixed_core.toml, TRSQL_DB_DIALECT=postgres, TRSQL_PIPELINE=hybrid,
 TRSQL_PG_SCHEMAS=trsql_demo, and use a dedicated test DSN and scoped local auth.
 TRSQL_MODEL_PATH must point to Qwen3.5-2B-Q4_K_M.gguf from the pinned Unsloth revision.
-Expected SHA256 is embedded in backend/model_engine/fixed_core.py, not chosen from the environment.
+Expected SHA256 is embedded in backend/core/fixed_core.py, not chosen from the environment.
 Official upstream is Qwen/Qwen3.5-2B; Unsloth is a third-party GGUF conversion.
 Download once during preparation; inference stays offline. Actual hash comparison and
 GPU load occur during startup. There is no model substitution in this profile.

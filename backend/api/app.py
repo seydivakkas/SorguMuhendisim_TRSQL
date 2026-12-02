@@ -39,8 +39,8 @@ from backend.core.contracts import (
     QueryRequest,
 )
 from backend.core.errors import AuthorizationError, ConfigError, SecurityViolation
+from backend.core.fixed_core import FIXED_MODEL_ID
 from backend.observability import InMemoryAuditSink, MetricsCollector
-from backend.model_engine.fixed_core import FIXED_MODEL_ID
 from backend.orchestration import (
     AuditQueryService,
     BenchmarkLabService,

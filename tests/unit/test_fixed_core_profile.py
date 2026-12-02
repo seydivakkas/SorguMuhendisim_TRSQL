@@ -4,7 +4,7 @@ import pytest
 
 from backend.core.config import DeploymentMode, ModelSettings, Settings, validate_runtime_config
 from backend.core.errors import ConfigError
-from backend.model_engine.fixed_core import FIXED_GGUF_SHA256
+from backend.core.fixed_core import FIXED_GGUF_SHA256
 from backend.model_engine.registry import create_model_adapter
 
 

@@ -5,10 +5,10 @@ from collections.abc import Sequence
 
 from backend.core.config import ModelSettings
 from backend.core.errors import ConfigError
+from backend.core.fixed_core import FIXED_GGUF_SHA256, FIXED_MODEL_ID
 from backend.core.ports import EmbeddingAdapter, ModelAdapter
 from backend.model_engine.embedding import FakeEmbeddingAdapter, LlamaCppEmbeddingAdapter
 from backend.model_engine.fake import FakeModelAdapter
-from backend.model_engine.fixed_core import FIXED_GGUF_SHA256, FIXED_MODEL_ID
 from backend.model_engine.llama_cpp import LlamaCppAdapter
 
 
