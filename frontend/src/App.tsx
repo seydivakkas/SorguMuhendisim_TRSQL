@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchHealth, fetchReadyWithStatus } from "./api/client";
+import { fetchConnectionsV2, fetchHealth, fetchReadyWithStatus } from "./api/client";
+import { resolvePostgresConnections } from "./utils/connectionSelection";
 import {
   ConnectionsFeature,
   HistoryFeature,
@@ -33,6 +34,7 @@ import { ScopeProvider, useScope } from "./state/ScopeProvider";
 import type {
   ApprovalTokenV2,
   AuthIdentity,
+  ConnectionOption,
   PipelineOutcome,
   PlanV2Preview,
 } from "./types/contracts";
@@ -156,8 +158,29 @@ function StudioRouteContent() {
 }
 
 function StudioAppContainer() {
-  const { apiBaseUrl, contextEpoch, registerAbort, isCurrentScope } =
+  const { apiBaseUrl, contextEpoch, registerAbort, isCurrentScope, token, authStatus, connectionId, setConnectionId } =
     useScope();
+  const [liveConnections, setLiveConnections] = useState<readonly ConnectionOption[]>([]);
+  useEffect(() => {
+    if (authStatus !== "authenticated") {
+      setLiveConnections([]);
+      return;
+    }
+    const epoch = contextEpoch;
+    const signal = registerAbort("shell-connections");
+    setLiveConnections([]);
+    void fetchConnectionsV2(apiBaseUrl, token, signal).then((view) => {
+      if (signal.aborted || !isCurrentScope(epoch)) return;
+      const resolved = resolvePostgresConnections(view, connectionId);
+      setLiveConnections(resolved.options);
+      if (resolved.selectedId && resolved.selectedId !== connectionId) {
+        setConnectionId(resolved.selectedId);
+      }
+    }).catch(() => {
+      if (!signal.aborted && isCurrentScope(epoch)) setLiveConnections([]);
+    });
+    return () => { /* scope provider aborts stale requests */ };
+  }, [apiBaseUrl, authStatus, token, contextEpoch, connectionId, registerAbort, isCurrentScope, setConnectionId]);
   const [healthStatus, setHealthStatus] =
     useState<HealthPillStatus>("checking");
   const [healthDetail, setHealthDetail] = useState<string>("");
@@ -225,7 +248,7 @@ function StudioAppContainer() {
 
   return (
     <StudioShell
-      connections={DEFAULT_CONNECTIONS}
+      connections={authStatus === "authenticated" ? liveConnections : DEFAULT_CONNECTIONS}
       healthStatus={healthStatus}
       healthDetail={healthDetail}
       onRefreshHealth={() => void checkHealth()}

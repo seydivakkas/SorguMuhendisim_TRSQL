@@ -5,6 +5,7 @@ from collections.abc import Sequence
 
 from backend.core.config import ModelSettings
 from backend.core.errors import ConfigError
+from backend.core.fixed_core import FIXED_GGUF_SHA256, FIXED_MODEL_ID
 from backend.core.ports import EmbeddingAdapter, ModelAdapter
 from backend.model_engine.embedding import FakeEmbeddingAdapter, LlamaCppEmbeddingAdapter
 from backend.model_engine.fake import FakeModelAdapter
@@ -17,6 +18,8 @@ def create_model_adapter(
     responses: Sequence[str] | None = None,
 ) -> ModelAdapter:
     """Build the model adapter named in config (ADR-0003)."""
+    if settings.fixed_core and settings.adapter != "llama_cpp":
+        raise ConfigError("Fixed Core model adaptörü değiştirilemez.")
     if settings.adapter == "fake":
         return FakeModelAdapter(responses or ("SELECT 1",))
     if settings.adapter == "llama_cpp":
@@ -24,7 +27,11 @@ def create_model_adapter(
         if not path:
             raise ConfigError(f"model path env var {settings.model_path_env} is not set")
         expected_sha = os.environ.get(f"{settings.model_path_env}_SHA256", "").strip() or None
-        return LlamaCppAdapter(
+        if settings.fixed_core:
+            if expected_sha is not None and expected_sha.lower() != FIXED_GGUF_SHA256:
+                raise ConfigError("Fixed Core model SHA-256 değiştirilemez.")
+            expected_sha = FIXED_GGUF_SHA256
+        adapter = LlamaCppAdapter(
             path,
             settings.context_length,
             vram_budget_mb=settings.vram_budget_mb,
@@ -33,7 +40,11 @@ def create_model_adapter(
             n_gpu_layers=settings.n_gpu_layers,
             seed=settings.seed,
             expected_sha256=expected_sha,
+            model_id=FIXED_MODEL_ID if settings.fixed_core else None,
         )
+        if settings.fixed_core:
+            adapter.load()  # refuse readiness until the exact local artifact loads
+        return adapter
     raise ConfigError(f"unknown model adapter: {settings.adapter!r}")
 
 

@@ -398,7 +398,7 @@ function AuthenticatedWorkspaceView({ bridge }: WorkspaceFeatureProps) {
 
   const resolveActiveConnectionId = (): string => {
     const trimmed = connectionId.trim();
-    return !trimmed || trimmed === "demo" ? "conn-erp-a" : trimmed;
+    return trimmed;
   };
 
   const handleQuestionChange = (nextQuestion: string) => {
@@ -631,7 +631,7 @@ function AuthenticatedWorkspaceView({ bridge }: WorkspaceFeatureProps) {
     ? {
         stage,
         question: questionDraft,
-        connectionId: connectionId.trim() || "conn-erp-a",
+        connectionId: resolveActiveConnectionId(),
         approvalTokenId: activeApproval?.approvalToken ?? null,
         planHash: activePlan.planHash,
         scopeHash: activePlan.scopeHash,

@@ -56,6 +56,7 @@ class ValidationSettings(Contract):
 
 class ModelSettings(Contract):
     adapter: str = "fake"
+    fixed_core: bool = False
     model_path_env: str = "TRSQL_MODEL_PATH"
     embedding_model_path_env: str = "TRSQL_EMBEDDING_MODEL_PATH"
     context_length: int = Field(default=4096, gt=0)
@@ -155,6 +156,20 @@ def validate_runtime_config(
             "embedding_model_path_env alanına ham dosya yolu yerine ortam değişkeni adı yazılmalıdır."
         )
 
+    if settings.model.fixed_core:
+        if settings.model.adapter != "llama_cpp" or not settings.offline:
+            raise ConfigError("Fixed Core yalnız yerel llama_cpp kullanır.")
+        if source.get("TRSQL_DB_DIALECT", "postgres").strip().lower() != "postgres":
+            raise ConfigError("Fixed Core yalnız PostgreSQL kullanır.")
+        if not source.get("TRSQL_PG_DSN", "").strip():
+            raise ConfigError("Fixed Core PostgreSQL bağlantısı eksik.")
+        if source.get("TRSQL_PIPELINE", "hybrid").strip().lower() != "hybrid":
+            raise ConfigError("Fixed Core tek hybrid pipeline kullanır.")
+        if settings.retry.max_attempts != 3 or settings.routing.vote_candidates != 1:
+            raise ConfigError("Fixed Core: üç toplam deneme, tek aday zorunlu.")
+        if not settings.validation.fail_closed_input_guard:
+            raise ConfigError("Fixed Core güvenlik kontrolü kapatılamaz.")
+
     if effective_mode in (DeploymentMode.DEVELOPMENT, DeploymentMode.TEST):
         return effective_mode
 
@@ -175,7 +190,11 @@ def validate_runtime_config(
     needs_embedding = (
         settings.rag.enable_schema_rag or settings.rag.enable_example_rag or settings.rag.enable_rule_rag
     )
-    if needs_embedding and not (source.get(settings.model.embedding_model_path_env) or "").strip():
+    if (
+        needs_embedding
+        and not settings.model.fixed_core
+        and not (source.get(settings.model.embedding_model_path_env) or "").strip()
+    ):
         raise ConfigError(
             "Üretim modunda gerekli gömme modeli ortam değişkeni eksik: "
             f"{settings.model.embedding_model_path_env}"

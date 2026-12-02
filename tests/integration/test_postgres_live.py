@@ -6,7 +6,9 @@ suites stay green without a running Postgres server.
 
 from __future__ import annotations
 
+import json
 import os
+from decimal import Decimal
 
 import pytest
 
@@ -16,11 +18,15 @@ from backend.core.contracts import (
     CheckName,
     CheckResult,
     Dialect,
+    Intent,
+    ParsedQuestion,
+    QueryPlan,
     SQLCandidate,
     ValidationReport,
 )
 from backend.core.errors import ExecutionError
 from backend.database_adapters import PostgresAdapter
+from backend.result_engine import ResultBuilder
 
 pytestmark = pytest.mark.postgres
 
@@ -86,3 +92,34 @@ def test_live_postgres_masked_views_and_rls_when_present(monkeypatch: pytest.Mon
         res_a = adapter.with_auth(auth_a).execute(_forged_pg("SELECT COUNT(*) FROM musteriler", auth=auth_a))
         res_b = adapter.with_auth(auth_b).execute(_forged_pg("SELECT COUNT(*) FROM musteriler", auth=auth_b))
         assert res_a.row_count == 1 and res_b.row_count == 1
+
+
+def test_fixed_core_q033_postgresql_reference_and_report() -> None:
+    """Real database/result regression; reference SQL, NOT real model acceptance."""
+    adapter = PostgresAdapter("TRSQL_PG_TEST_DSN", allowed_schemas=("trsql_demo",))
+    counts = adapter.execute(
+        _forged_pg("SELECT COUNT(*), COUNT(*) FILTER (WHERE status = 'tamamlandi') FROM sales")
+    )
+    assert counts.rows == ((512, 463),)
+    query = _forged_pg(
+        """SELECT c.customer_name, SUM(s.quantity*s.unit_price) AS ciro
+        FROM trsql_demo.sales s JOIN trsql_demo.customers c ON c.customer_id=s.customer_id
+        WHERE s.status='tamamlandi' AND s.sale_date >= DATE '2026-04-01'
+          AND s.sale_date < DATE '2026-05-01'
+        GROUP BY c.customer_name ORDER BY ciro DESC, c.customer_name COLLATE "C" LIMIT 3"""
+    )
+    result = adapter.execute(query)
+    assert result.rows == (
+        ("Müşteri 04", Decimal("21000.00")),
+        ("Müşteri 01", Decimal("17500.00")),
+        ("Müşteri 03", Decimal("17100.00")),
+    )
+    question = "2026-04 döneminde ciroya göre ilk 3 müşteriyi göster."
+    parsed = ParsedQuestion(original_text=question, normalized_text=question, intent=Intent.RANKING)
+    plan = QueryPlan(intent=Intent.RANKING, tables=("sales", "customers"), limit=3)
+    report = ResultBuilder().build(parsed, plan, query, result)
+    assert report.chart.kind == "bar"
+    assert "21.000,00" in report.summary
+    wire = json.loads(report.model_dump_json())
+    assert wire["rows"][0] == ["Müşteri 04", "21000.00"]
+    assert wire["chart"]["y"] == "ciro"

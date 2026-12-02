@@ -10,6 +10,7 @@ interface DataPoint {
   readonly label: string;
   readonly value: number;
   readonly rawLabel: string;
+  readonly displayValue: string;
 }
 
 const PALETTE = [
@@ -28,24 +29,32 @@ function extractSeries(report: ResultReport): DataPoint[] | null {
     return null;
   }
   const xIndex = report.chart.x
-    ? Math.max(0, report.columns.indexOf(report.chart.x))
+    ? report.columns.indexOf(report.chart.x)
     : 0;
   const yIndex = report.chart.y
-    ? Math.max(0, report.columns.indexOf(report.chart.y))
+    ? report.columns.indexOf(report.chart.y)
     : 1;
-  if (xIndex === yIndex || yIndex >= report.columns.length) {
+  if (xIndex < 0 || yIndex < 0 || xIndex === yIndex || yIndex >= report.columns.length) {
     return null;
   }
 
   const points: DataPoint[] = [];
   for (const row of report.rows) {
     const rawY = row[yIndex];
-    if (typeof rawY !== "number" || !Number.isFinite(rawY)) {
+    // PostgreSQL NUMERIC/Decimal may cross JSON as a canonical decimal string.
+    // Convert only the server-selected y axis for SVG geometry; keep exact text.
+    const isDecimal = typeof rawY === "string" && /^-?\d+(?:\.\d+)?$/.test(rawY);
+    const value = typeof rawY === "number" || isDecimal ? Number(rawY) : NaN;
+    if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER ||
+        (isDecimal && value === 0 && /[1-9]/.test(String(rawY)))) {
       return null;
     }
+    const displayValue = isDecimal
+      ? String(rawY).split(".").map((part, index) => index === 0 ? part.replace(/\B(?=(\d{3})+(?!\d))/g, ".") : part).join(",")
+      : formatTrCellValue(rawY);
     const rawX = formatTrCellValue(row[xIndex]);
     const shortX = rawX.length > 16 ? `${rawX.slice(0, 15)}…` : rawX;
-    points.push({ label: shortX, rawLabel: rawX, value: rawY });
+    points.push({ label: shortX, rawLabel: rawX, value, displayValue });
   }
   return points;
 }
@@ -169,7 +178,7 @@ export function ResultChart({ report }: ResultChartProps) {
                 strokeWidth={outerR - innerR}
               >
                 <title>
-                  {series[0].rawLabel}: {formatTrCellValue(series[0].value)}
+                  {series[0].rawLabel}: {series[0].displayValue}
                 </title>
               </circle>
             ) : (
@@ -191,7 +200,7 @@ export function ResultChart({ report }: ResultChartProps) {
                     onMouseLeave={() => setHoveredIdx(null)}
                   >
                     <title>
-                      {pt.rawLabel}: {formatTrCellValue(pt.value)}
+                      {pt.rawLabel}: {pt.displayValue}
                     </title>
                   </path>
                 );
@@ -215,7 +224,7 @@ export function ResultChart({ report }: ResultChartProps) {
                   />
                   <span>{pt.rawLabel}</span>
                 </span>
-                <strong>{formatTrCellValue(pt.value)}</strong>
+                <strong>{pt.displayValue}</strong>
               </li>
             ))}
           </ul>
@@ -309,7 +318,7 @@ export function ResultChart({ report }: ResultChartProps) {
                     fill={isActive ? "#0e3f78" : "#14539a"}
                   >
                     <title>
-                      {pt.rawLabel}: {formatTrCellValue(pt.value)}
+                      {pt.rawLabel}: {pt.displayValue}
                     </title>
                   </rect>
                   {isActive && (
@@ -321,7 +330,7 @@ export function ResultChart({ report }: ResultChartProps) {
                       fontWeight="600"
                       fill="#102038"
                     >
-                      {formatTrCellValue(pt.value)}
+                      {pt.displayValue}
                     </text>
                   )}
                   <text
@@ -379,7 +388,7 @@ export function ResultChart({ report }: ResultChartProps) {
                       strokeWidth="2"
                     >
                       <title>
-                        {pt.rawLabel}: {formatTrCellValue(pt.value)}
+                        {pt.rawLabel}: {pt.displayValue}
                       </title>
                     </circle>
                     <text
@@ -390,7 +399,7 @@ export function ResultChart({ report }: ResultChartProps) {
                       fontWeight="600"
                       fill="#102038"
                     >
-                      {formatTrCellValue(pt.value)}
+                      {pt.displayValue}
                     </text>
                     <text
                       x={xPos}

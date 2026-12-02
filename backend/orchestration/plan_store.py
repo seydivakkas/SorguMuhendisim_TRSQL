@@ -345,6 +345,7 @@ class HitlPlanService:
                 if tmpl_rep.verdict is Verdict.APPROVED:
                     try:
                         canonical_approved = stages.policy.approve(tmpl_rep, auth)
+                        audit.record(rid, auth, "generate", "template", attempt=0)
                     except SecurityViolation:
                         return self._store_terminal_rejected(
                             rid=rid,
@@ -380,6 +381,15 @@ class HitlPlanService:
                     denied_columns=auth.denied_columns,
                 )
                 candidate = _generate_single(stages.generator, prompt, scoped.dialect, attempt)
+                audit.record(
+                    rid,
+                    auth,
+                    "generate",
+                    "ok",
+                    model_id=candidate.model_id,
+                    attempt=attempt,
+                    latency_ms=candidate.latency_ms,
+                )
                 report = validate_with_context(
                     stages.validator,
                     candidate,

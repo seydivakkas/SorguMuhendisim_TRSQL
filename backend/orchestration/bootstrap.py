@@ -52,6 +52,9 @@ def build_database_adapter_from_env(
                 "Veritabanı yapılandırması eksik: TRSQL_DB_DIALECT ('sqlite' veya 'postgres') ayarlanmalıdır."
             )
 
+    if settings.model.fixed_core and raw_dialect != Dialect.POSTGRES.value:
+        raise ConfigError("Fixed Core yalnız PostgreSQL kullanır.")
+
     if raw_dialect == Dialect.SQLITE.value:
         if not sqlite_path or not Path(sqlite_path).is_file():
             raise ConfigError("SQLite veritabanı dosyası bulunamadı (TRSQL_SQLITE_PATH).")
@@ -84,6 +87,8 @@ def build_adapter_factory_from_env(settings: Settings | None = None) -> AdapterF
         raw_ref = descriptor.secret_ref.strip()
         env_key = raw_ref[4:].strip() if raw_ref.startswith("env:") else raw_ref
         resolved = os.environ.get(env_key, "").strip()
+        if active_settings.model.fixed_core and descriptor.dialect is not Dialect.POSTGRES:
+            raise ConfigError("Fixed Core yalnız PostgreSQL kullanır.")
         if descriptor.dialect is Dialect.SQLITE:
             target_path = resolved or os.environ.get("TRSQL_SQLITE_PATH", "").strip()
             if not target_path or not Path(target_path).is_file():
@@ -113,6 +118,9 @@ def build_embedder_from_env(
     Returns ``(adapter, is_hash_fallback)``.
     """
     env = os.environ if environ is None else environ
+    if settings.model.fixed_core:
+        # No additional learned embedding model; deterministic local retrieval only.
+        return DeterministicHashEmbedder(), False
     if settings.model.adapter == "fake":
         return create_embedding_adapter(settings.model), False
 
@@ -170,7 +178,17 @@ def build_pipeline_from_env(
     if pipeline_mode not in {"default", "hybrid"}:
         raise ConfigError("Geçersiz hat türü: TRSQL_PIPELINE ('default' veya 'hybrid' olmalıdır).")
 
+    if active_settings.model.fixed_core:
+        if active_settings.model.adapter != "llama_cpp" or pipeline_mode != "hybrid":
+            raise ConfigError("Fixed Core model ve pipeline değiştirilemez.")
+        if model is not None:
+            raise ConfigError("Fixed Core harici model enjeksiyonunu kabul etmez.")
+        if active_settings.retry.max_attempts != 3 or active_settings.routing.vote_candidates != 1:
+            raise ConfigError("Fixed Core üç deneme ve tek aday gerektirir.")
+
     active_db = database or build_database_adapter_from_env(active_settings, env)
+    if active_settings.model.fixed_core and active_db.dialect is not Dialect.POSTGRES:
+        raise ConfigError("Fixed Core yalnız PostgreSQL kullanır.")
     try:
         active_db.introspect()
     except Exception as exc:
